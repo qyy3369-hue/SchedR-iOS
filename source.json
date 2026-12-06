@@ -31,6 +31,15 @@
       },
       "versions": [
         {
+          "version": "1.0.7",
+          "buildVersion": "7",
+          "date": "2026-12-06T07:36:51Z",
+          "localizedDescription": "feat(ios): migrate to native iOS TabView & NavigationStack swipe-back and add SideStore source.json",
+          "downloadURL": "https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.7/SchedR-iOS.ipa",
+          "size": 2392694,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.0",
           "buildVersion": "6",
           "date": "2026-12-06T07:08:44Z",
