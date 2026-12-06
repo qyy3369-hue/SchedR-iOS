@@ -273,10 +273,12 @@ final class AppState: ObservableObject {
         self.ujingData = JSONFileStore.load(UJingLocalData.self, fileName: "ujing.json", defaultValue: UJingLocalData())
         self.kaoyanProfile = JSONFileStore.load(KaoyanProfile.self, fileName: "kaoyan_profile.json", defaultValue: KaoyanProfile())
         self.kaoyanPlan = JSONFileStore.load(KaoyanPlanState.self, fileName: "kaoyan_plan.json", defaultValue: KaoyanRepository.defaultKaoyanPlan())
+        NextClassWidgetSync.publish(settings: settings, schedule: schedule, adjustments: adjustments)
     }
 
     func resyncNotifications() {
         LocalNotifier.syncAll(settings: settings, schedule: schedule, adjustments: adjustments, notes: courseNotes)
+        NextClassWidgetSync.publish(settings: settings, schedule: schedule, adjustments: adjustments)
     }
 
     func showToast(_ message: String) {

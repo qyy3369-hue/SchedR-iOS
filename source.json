@@ -22,7 +22,7 @@
       "category": "utilities",
       "screenshotURLs": [],
       "appPermissions": {
-        "entitlements": [],
+        "entitlements": ["com.apple.security.application-groups"],
         "privacy": {
           "NSCameraUsageDescription": "用于扫描座位签到码、U净洗衣机/饮水机/吹风机设备二维码",
           "NSBluetoothAlwaysUsageDescription": "用于通过蓝牙直连并启动 U净 宿舍吹风机",

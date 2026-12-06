@@ -25,6 +25,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
+      - path: Shared
       - path: Resources/Assets.xcassets
       - path: Resources/kaoyan
         buildPhase: resources
@@ -70,6 +71,7 @@ targets:
         PRODUCT_NAME: SchedR
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/NextClass.entitlements
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: NO
         CODE_SIGNING_ALLOWED: NO
@@ -78,3 +80,21 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
     dependencies:
       - sdk: libz.tbd
+      - target: NextClassWidget
+        embed: true
+        codeSign: false
+
+  NextClassWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.schedule.rachelding.ios.NextClassWidget
+        INFOPLIST_FILE: Resources/NextClassWidget-Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Resources/NextClass.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES

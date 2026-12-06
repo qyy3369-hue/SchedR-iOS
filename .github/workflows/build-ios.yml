@@ -55,13 +55,23 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Package unsigned IPA for SideStore
+      - name: Package IPA for SideStore to re-sign
         run: |
+          set -euo pipefail
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/SchedR.app"
           test -d "$APP_PATH"
           rm -rf build/Payload build/SchedR-iOS.ipa
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/SchedR.app
+          PAYLOAD_APP="build/Payload/SchedR.app"
+          WIDGET="$PAYLOAD_APP/PlugIns/NextClassWidget.appex"
+          test -d "$WIDGET"
+          # SideStore reads the requested App Group from each executable's signature.
+          codesign --force --sign - --entitlements Resources/NextClass.entitlements --generate-entitlement-der "$WIDGET"
+          codesign --force --sign - --entitlements Resources/NextClass.entitlements --generate-entitlement-der "$PAYLOAD_APP"
+          codesign --verify --deep --strict "$PAYLOAD_APP"
+          codesign --display --entitlements - --xml "$PAYLOAD_APP" > build/app-entitlements.plist
+          codesign --display --entitlements - --xml "$WIDGET" > build/widget-entitlements.plist
           cd build
           zip -r -y SchedR-iOS.ipa Payload
           ls -lh SchedR-iOS.ipa
@@ -75,6 +85,7 @@ jobs:
 
           with zipfile.ZipFile("build/SchedR-iOS.ipa", "r") as zf:
               plist_bytes = zf.read("Payload/SchedR.app/Info.plist")
+              widget_info = plistlib.loads(zf.read("Payload/SchedR.app/PlugIns/NextClassWidget.appex/Info.plist"))
 
           info = plistlib.loads(plist_bytes)
 
@@ -152,6 +163,21 @@ jobs:
               print(f"ERROR: source.json bundleIdentifier mismatch: {source_app.get('bundleIdentifier')} vs {info.get('CFBundleIdentifier')}", file=sys.stderr)
               sys.exit(1)
 
+          if (widget_info.get("CFBundleIdentifier") != info["CFBundleIdentifier"] + ".NextClassWidget"
+              or widget_info.get("CFBundleVersion") != expected_build
+              or widget_info.get("CFBundleShortVersionString") != expected_version
+              or widget_info.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension"):
+              sys.exit("ERROR: The NextClassWidget extension or its version metadata are invalid")
+
+          group_key = "com.apple.security.application-groups"
+          expected_group = ["group.com.schedule.rachelding.ios.timetable"]
+          for binary in ("app", "widget"):
+              with open(f"build/{binary}-entitlements.plist", "rb") as entitlements_file:
+                  if plistlib.load(entitlements_file).get(group_key) != expected_group:
+                      sys.exit(f"ERROR: Incorrect shared widget group in {binary} signature")
+          if group_key not in source_app.get("appPermissions", {}).get("entitlements", []):
+              sys.exit("ERROR: SideStore source must declare the shared widget App Group entitlement")
+
           source_privacy = source_app.get("appPermissions", {}).get("privacy", {})
           plist_usage = {k: v for k, v in info.items() if k.startswith("NS") and k.endswith("UsageDescription")}
           for k, v in plist_usage.items():
@@ -176,7 +202,7 @@ jobs:
           tag_name: v${{ env.APP_VERSION }}
           name: SchedR iOS v${{ env.APP_VERSION }} (Build #${{ env.BUILD_NUMBER }})
           body: |
-            天津工业大学校园助手 SchedR iOS 完整版（未签名 `.ipa`，专供 SideStore / AltStore 侧载重签安装）。
+            天津工业大学校园助手 SchedR iOS 完整版（`.ipa` 需通过 SideStore / AltStore 重签安装）。
 
             ### 方式一：SideStore 软件源一键订阅（推荐，后续自动更新）
             - 软件源地址：`https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json`

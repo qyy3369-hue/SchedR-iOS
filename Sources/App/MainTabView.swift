@@ -3,6 +3,7 @@ import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject private var app: AppState
+    @State private var showWidgetSchedule = false
 
     private var visibleTabs: [TabItemID] {
         let v = app.settings.bottomBar.visible
@@ -20,6 +21,22 @@ struct MainTabView: View {
             }
         }
         .tint(CDSColors.brand)
+        .onOpenURL { url in
+            guard url == NextClassSnapshot.launchURL else { return }
+            let date = NextClassSnapshot.read()?.nextClass(at: Date())?.startsAt ?? Date()
+            let term = app.currentTerm
+            let start = app.settings.effectiveTermStart(xnm: term.xnm, term: term.term)
+            app.selectedWeek = min(max(1, app.settings.termWeeks), TermCalculator.weekOf(termStart: start, date: date))
+            app.schedulePath.removeAll()
+            if visibleTabs.contains(.course) {
+                app.selectedTab = .course
+            } else {
+                showWidgetSchedule = true
+            }
+        }
+        .sheet(isPresented: $showWidgetSchedule) {
+            ScheduleView()
+        }
         .sheet(isPresented: $app.showToolsSheet) {
             QuickToolsDrawerSheet()
                 .presentationDetents([.medium, .large])
