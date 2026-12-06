@@ -103,7 +103,9 @@ struct UJingView: View {
             HStack(spacing: 14) {
                 Image(systemName: "washer")
                     .font(.title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IconAccent.teal.ink(scheme))
+                    .frame(width: 48, height: 48)
+                    .background(IconAccent.teal.wash(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("登录 U净").font(.title3.bold())
@@ -196,7 +198,13 @@ struct UJingView: View {
     private var walletHeroBanner: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("店铺小票余额").font(.caption).foregroundStyle(.secondary)
+                Label {
+                    Text("店铺小票余额").foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "creditcard")
+                        .foregroundStyle(IconAccent.teal.ink(scheme))
+                }
+                .font(.caption)
                 Text("¥\(app.ujingData.account.balanceYuanText)")
                     .font(.title2.bold().monospacedDigit())
                 if !app.ujingData.account.college.isEmpty {

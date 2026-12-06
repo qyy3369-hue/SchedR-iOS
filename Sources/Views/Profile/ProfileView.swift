@@ -26,7 +26,7 @@ struct ProfileView: View {
                         Image(systemName: app.settings.account.isEmpty ? "person.crop.circle" : "person.crop.circle.fill")
                             .font(.system(size: 48))
                             .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IconAccent.blue.ink(scheme))
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -62,23 +62,23 @@ struct ProfileView: View {
 
                     profileSection("校园工具") {
                         NavigationLink(value: AppRoute.power) {
-                            linkRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill")
+                            linkRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill", accent: AppRoute.power.iconAccent)
                         }
 
                         NavigationLink(value: AppRoute.seat) {
-                            linkRow(title: "图书馆座位预约与扫码签到", systemImage: "chair.lounge.fill")
+                            linkRow(title: "图书馆座位预约与扫码签到", systemImage: "chair.lounge.fill", accent: AppRoute.seat.iconAccent)
                         }
 
                         NavigationLink(value: AppRoute.chaoxing) {
-                            linkRow(title: "学习通通知中心", systemImage: "bell.badge.fill")
+                            linkRow(title: "学习通通知中心", systemImage: "bell.badge.fill", accent: AppRoute.chaoxing.iconAccent)
                         }
 
                         NavigationLink(value: AppRoute.homework) {
-                            linkRow(title: "学习通作业作答与提交", systemImage: "pencil.and.list.clipboard")
+                            linkRow(title: "学习通作业作答与提交", systemImage: "pencil.and.list.clipboard", accent: AppRoute.homework.iconAccent)
                         }
 
                         NavigationLink(value: AppRoute.friends(focusId: nil)) {
-                            linkRow(title: "好友课表与共同空闲", systemImage: "person.2.fill")
+                            linkRow(title: "好友课表与共同空闲", systemImage: "person.2.fill", accent: AppRoute.friends(focusId: nil).iconAccent)
                         }
                     }
 
@@ -89,7 +89,7 @@ struct ProfileView: View {
                                 PickupLauncher.open(id: t.id)
                             } label: {
                                 HStack(spacing: 12) {
-                                    iconRow(title: t.title, systemImage: t.title.contains("待取") ? "tray" : "qrcode")
+                                    iconRow(title: t.title, systemImage: t.title.contains("待取") ? "tray" : "qrcode", accent: .amber)
                                     Spacer()
                                     Image(systemName: "arrow.up.right.square")
                                         .font(.caption)
@@ -101,19 +101,19 @@ struct ProfileView: View {
 
                     profileSection("个性化与系统设置") {
                         NavigationLink { AppearanceSettingsView() } label: {
-                            linkRow(title: "外观主题与底栏排序", systemImage: "paintbrush.fill")
+                            linkRow(title: "外观主题与底栏排序", systemImage: "paintbrush.fill", accent: .rose)
                         }
                         NavigationLink { QuickAppsSettingsView() } label: {
-                            linkRow(title: "常用工具与抽屉配置", systemImage: "square.grid.2x2.fill")
+                            linkRow(title: "常用工具与抽屉配置", systemImage: "square.grid.2x2.fill", accent: .blue)
                         }
                         NavigationLink { ReminderSettingsView() } label: {
-                            linkRow(title: "上课本地通知提醒", systemImage: "bell.and.waves.left.and.right.fill")
+                            linkRow(title: "上课本地通知提醒", systemImage: "bell.and.waves.left.and.right.fill", accent: .amber)
                         }
                         NavigationLink { BackupSettingsView() } label: {
-                            linkRow(title: "数据整包备份与恢复 (ZIP)", systemImage: "externaldrive.badge.timemachine")
+                            linkRow(title: "数据整包备份与恢复 (ZIP)", systemImage: "externaldrive.badge.timemachine", accent: .teal)
                         }
                         NavigationLink { OCRAndAdvancedSettingsView() } label: {
-                            linkRow(title: "验证码 OCR 诊断与高级设置", systemImage: "waveform.path.ecg")
+                            linkRow(title: "验证码 OCR 诊断与高级设置", systemImage: "waveform.path.ecg", accent: .purple)
                         }
                     }
 
@@ -131,7 +131,7 @@ struct ProfileView: View {
                             }
                         } label: {
                             HStack {
-                                iconRow(title: "在 SideStore 中订阅软件源", systemImage: "plus.app.fill")
+                                iconRow(title: "在 SideStore 中订阅软件源", systemImage: "plus.app.fill", accent: .teal)
                                 Spacer()
                                 Image(systemName: "arrow.up.right.square")
                                     .font(.caption)
@@ -145,7 +145,7 @@ struct ProfileView: View {
                             app.showToast("已复制 SideStore 软件源地址")
                         } label: {
                             HStack {
-                                iconRow(title: "复制 SideStore 软件源地址", systemImage: "doc.on.doc.fill")
+                                iconRow(title: "复制 SideStore 软件源地址", systemImage: "doc.on.doc.fill", accent: .blue)
                                 Spacer()
                                 Text("source.json")
                                     .font(.caption.monospaced())
@@ -170,7 +170,7 @@ struct ProfileView: View {
                             }
                         } label: {
                             HStack {
-                                iconRow(title: "检查新版本 IPA", systemImage: "arrow.down.circle.fill")
+                                iconRow(title: "检查新版本 IPA", systemImage: "arrow.down.circle.fill", accent: .teal)
                                 Spacer()
                                 if checkingUpdate {
                                     ProgressView()
@@ -187,7 +187,7 @@ struct ProfileView: View {
                                 HapticFeedback.light()
                                 showLoginSheet = true
                             } label: {
-                                iconRow(title: "重新登录 / 切换教务账号", systemImage: "arrow.clockwise.circle")
+                                iconRow(title: "重新登录 / 切换教务账号", systemImage: "arrow.clockwise.circle", accent: .purple)
                             }
 
                             Button(role: .destructive) {
@@ -230,9 +230,9 @@ struct ProfileView: View {
         }
     }
 
-    private func linkRow(title: String, systemImage: String) -> some View {
+    private func linkRow(title: String, systemImage: String, accent: IconAccent) -> some View {
         HStack {
-            iconRow(title: title, systemImage: systemImage)
+            iconRow(title: title, systemImage: systemImage, accent: accent)
             Spacer()
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -243,12 +243,13 @@ struct ProfileView: View {
         .contentShape(Rectangle())
     }
 
-    private func iconRow(title: String, systemImage: String) -> some View {
+    private func iconRow(title: String, systemImage: String, accent: IconAccent) -> some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(accent.ink(scheme))
+                .frame(width: 30, height: 30)
+                .background(accent.wash(scheme), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
             Text(title)
                 .foregroundStyle(.primary)

@@ -43,11 +43,13 @@ struct StudyView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     NavigationLink(value: AppRoute.homework) {
                         Image(systemName: "pencil.and.list.clipboard")
+                            .foregroundStyle(IconAccent.purple.ink(scheme))
                     }
                     .accessibilityLabel("学习通作业")
 
                     NavigationLink(value: AppRoute.chaoxing) {
                         Image(systemName: "bell.badge.fill")
+                            .foregroundStyle(IconAccent.purple.ink(scheme))
                     }
                     .accessibilityLabel("学习通通知")
                 }

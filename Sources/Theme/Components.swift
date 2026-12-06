@@ -98,9 +98,12 @@ struct CourseArtworkTile: View {
     var body: some View {
         Image(systemName: icon)
             .font(.system(size: size * 0.42, weight: .medium))
-            .foregroundStyle(muted ? .tertiary : .secondary)
+            .foregroundStyle(muted ? CDSColors.inkSecondary(scheme) : IconAccent.blue.ink(scheme))
             .frame(width: size, height: size)
-            .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background(
+                muted ? CDSColors.canvas(scheme) : IconAccent.blue.wash(scheme),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
     }
 }
 

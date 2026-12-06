@@ -114,7 +114,7 @@ struct AgendaView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "cloud.sun.fill")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(CDSColors.brandForeground(scheme))
+                                .foregroundStyle(IconAccent.blue.ink(scheme))
                             Text("\(w.placeName.isEmpty ? "" : "\(w.placeName) · ")\(w.line)")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(CDSColors.inkSecondary(scheme))
@@ -198,7 +198,7 @@ struct AgendaView: View {
                 HStack(spacing: 13) {
                     Image(systemName: "calendar.badge.checkmark")
                         .font(.title2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(IconAccent.blue.ink(scheme))
                         .accessibilityHidden(true)
                     Text(activeSlots.isEmpty ? "今天无课" : "今天的课程已结束")
                         .font(.headline)
@@ -224,7 +224,7 @@ struct AgendaView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: item.systemImage)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(item.iconAccent.ink(scheme))
                                 Text(item.label)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(CDSColors.inkPrimary(scheme))
@@ -286,8 +286,10 @@ struct AgendaView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Image(systemName: icon)
-                        .font(.title3)
-                        .foregroundStyle(.primary)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(route.iconAccent.ink(scheme))
+                        .frame(width: 34, height: 34)
+                        .background(route.iconAccent.wash(scheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))

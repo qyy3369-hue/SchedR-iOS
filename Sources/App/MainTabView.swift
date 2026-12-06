@@ -90,9 +90,9 @@ private struct QuickToolsDrawerSheet: View {
                                     VStack(spacing: 8) {
                                         Image(systemName: item.systemImage)
                                             .font(.title3.weight(.medium))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(item.iconAccent.ink(scheme))
                                             .frame(width: 48, height: 48)
-                                            .background(CDSColors.card(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .background(item.iconAccent.wash(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                             .accessibilityHidden(true)
 
                                         Text(item.label)
@@ -122,7 +122,7 @@ private struct QuickToolsDrawerSheet: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: target.title.contains("待取") ? "tray" : "qrcode")
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(IconAccent.amber.ink(scheme))
                                         .frame(width: 24)
                                         .accessibilityHidden(true)
                                     Text(target.title)

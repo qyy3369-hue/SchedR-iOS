@@ -71,23 +71,10 @@ struct ScheduleView: View {
                         HapticFeedback.selection()
                         app.selectedWeek = app.currentWeek
                     } label: {
-                        Text(app.selectedWeek == app.currentWeek ? "本周" : "回本周")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(
-                                app.selectedWeek == app.currentWeek
-                                    ? CDSColors.inkSecondary(scheme)
-                                    : CDSColors.brandForeground(scheme)
-                            )
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                app.selectedWeek == app.currentWeek
-                                    ? CDSColors.elevatedSurface(scheme)
-                                    : CDSColors.brandSoft(scheme),
-                                in: Capsule()
-                            )
+                        Image(systemName: "calendar.badge.clock")
+                            .foregroundStyle(IconAccent.blue.ink(scheme))
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityLabel("回到本周")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {

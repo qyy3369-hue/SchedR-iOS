@@ -67,6 +67,53 @@ enum CDSColors {
 
 }
 
+enum IconAccent {
+    case blue, teal, purple, amber, rose
+
+    func ink(_ scheme: ColorScheme) -> Color {
+        let colors: (light: UInt32, dark: UInt32)
+        switch self {
+        case .blue: colors = (0x536F99, 0x9BB6DC)
+        case .teal: colors = (0x417B73, 0x91C7BC)
+        case .purple: colors = (0x79658F, 0xBAA8D0)
+        case .amber: colors = (0x916844, 0xD5AD84)
+        case .rose: colors = (0x945D71, 0xD5A0B2)
+        }
+        let rgb = scheme == .dark ? colors.dark : colors.light
+        return Color(
+            red: Double((rgb >> 16) & 0xFF) / 255,
+            green: Double((rgb >> 8) & 0xFF) / 255,
+            blue: Double(rgb & 0xFF) / 255
+        )
+    }
+
+    func wash(_ scheme: ColorScheme) -> Color {
+        ink(scheme).opacity(scheme == .dark ? 0.16 : 0.10)
+    }
+}
+
+extension QuickAppID {
+    var iconAccent: IconAccent {
+        switch self {
+        case .timetable, .seat: return .blue
+        case .ujing, .friends: return .teal
+        case .grades, .exams, .homework, .cet, .kaoyan, .notices: return .purple
+        case .power, .pddCode, .pddPending, .tbCode, .tbPending, .cainiao, .jd, .xhs: return .amber
+        }
+    }
+}
+
+extension AppRoute {
+    var iconAccent: IconAccent {
+        switch self {
+        case .power: return .amber
+        case .seat: return .blue
+        case .chaoxing, .homework: return .purple
+        case .friends: return .teal
+        }
+    }
+}
+
 extension StyleMode {
     var cardRadius: CGFloat {
         switch self {
