@@ -7,16 +7,22 @@ struct UJingWaterTabView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var showScanner = false
+    @State private var namingDevice: WaterBinding?
+    @State private var nameDraft = ""
     @State private var isStarting = false
     @State private var activeOrder: WaterOrderDetail? = nil
     @State private var pollTask: Task<Void, Never>? = nil
+
+    private var trimmedName: String {
+        nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("已绑定饮水机（10 分钟内复用会话直连）").font(.subheadline.weight(.semibold))
+                        Text("已绑定饮水机").font(.subheadline.weight(.semibold))
                         Spacer()
                         Button { showScanner = true } label: {
                             Label("扫码绑定", systemImage: "qrcode.viewfinder").font(.caption.weight(.semibold))
@@ -26,7 +32,7 @@ struct UJingWaterTabView: View {
                     }
 
                     if app.ujingData.waterBindings.isEmpty {
-                        Text("扫描宿舍楼饮水机二维码后会自动记住设备，下次一键直连出水。")
+                        Text("扫描饮水机二维码保存设备，下次选中它即可开启出水。")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                         ForEach(app.ujingData.waterBindings) { b in
@@ -44,9 +50,16 @@ struct UJingWaterTabView: View {
                                             Text(b.cd).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                Spacer()
+                                .contextMenu {
+                                    Button { beginRenaming(b) } label: {
+                                        Label("重命名", systemImage: "pencil")
+                                    }
+                                }
+                                .accessibilityAction(named: Text("重命名")) { beginRenaming(b) }
                                 Button(role: .destructive) {
                                     app.ujingData.waterBindings.removeAll { $0.cd == b.cd }
                                     if app.ujingData.selectedWaterCd == b.cd {
@@ -54,9 +67,14 @@ struct UJingWaterTabView: View {
                                     }
                                     app.saveUJing()
                                 } label: {
-                                    Image(systemName: "trash").font(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("删除\(b.label)")
                             }
                             .padding(8)
                             .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 8))
@@ -100,20 +118,41 @@ struct UJingWaterTabView: View {
         }
         .sheet(isPresented: $showScanner) {
             QRScannerSheet(title: "扫描饮水机二维码") { code in
-                if let cd = UJingClient.parseWaterQR(code) {
-                    if !app.ujingData.waterBindings.contains(where: { $0.cd == cd }) {
-                        let label = "饮水机 #\(app.ujingData.waterBindings.count + 1)"
-                        app.ujingData.waterBindings.append(WaterBinding(cd: cd, label: label))
-                    }
-                    app.ujingData.selectedWaterCd = cd
-                    app.saveUJing()
-                    app.showToast("已绑定饮水机，点击按钮即可出水")
-                } else {
+                guard let cd = UJingClient.parseWaterQR(code) else {
                     app.showToast("未识别到有效的 U净 饮水机二维码（不支持水卡码）")
+                    return
                 }
+                if !app.ujingData.waterBindings.contains(where: { $0.cd == cd }) {
+                    let label = "饮水机 #\(app.ujingData.waterBindings.count + 1)"
+                    app.ujingData.waterBindings.append(WaterBinding(cd: cd, label: label))
+                }
+                app.ujingData.selectedWaterCd = cd
+                app.saveUJing()
+                app.showToast("已绑定饮水机，长按可重命名")
             }
         }
+        .alert("重命名饮水机", isPresented: Binding(
+            get: { namingDevice != nil },
+            set: { if !$0 { namingDevice = nil } }
+        ), presenting: namingDevice) { device in
+            TextField("例如：宿舍二楼", text: $nameDraft)
+            Button("保存名称") {
+                guard !trimmedName.isEmpty,
+                      let index = app.ujingData.waterBindings.firstIndex(where: { $0.cd == device.cd }) else { return }
+                app.ujingData.waterBindings[index].label = trimmedName
+                app.saveUJing()
+            }
+            .disabled(trimmedName.isEmpty)
+            Button("取消", role: .cancel) {}
+        } message: { device in
+            Text("当前名称：\(device.label)")
+        }
         .onDisappear { pollTask?.cancel() }
+    }
+
+    private func beginRenaming(_ binding: WaterBinding) {
+        nameDraft = binding.label
+        namingDevice = binding
     }
 
     private func startDispensing(cd: String) async {
