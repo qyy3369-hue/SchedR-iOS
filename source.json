@@ -39,6 +39,15 @@
       },
       "versions": [
         {
+          "version": "1.0.18",
+          "buildVersion": "18",
+          "date": "2026-12-06T12:20:45Z",
+          "localizedDescription": "加入主屏幕考试倒计时并将饮水移到洗衣前",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.18/SchedR-iOS.ipa",
+          "size": 2836549,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.17",
           "buildVersion": "17",
           "date": "2026-12-06T12:04:17Z",
@@ -117,15 +126,6 @@
           "localizedDescription": "修复首页刷新时误报课表同步取消",
           "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.9/SchedR-iOS.ipa",
           "size": 2398139,
-          "minOSVersion": "16.0"
-        },
-        {
-          "version": "1.0.8",
-          "buildVersion": "8",
-          "date": "2026-12-06T07:44:20Z",
-          "localizedDescription": "fix(sidestore): declare NSBluetoothPeripheralUsageDescription & source identifier, add CI parity and concurrency lock",
-          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.8/SchedR-iOS.ipa",
-          "size": 2392694,
           "minOSVersion": "16.0"
         }
       ]
