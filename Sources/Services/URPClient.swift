@@ -33,6 +33,7 @@ final class URPClient {
 
     var baseURL: String
     let jar: PersistentCookieJar
+    private(set) var lastCaptchaChallenge: URPCaptchaChallenge?
 
     init(baseURL: String = URPClient.defaultBaseURL, scopeKey: String? = nil) {
         let normalized = URPClient.normalizeBaseURL(baseURL)
@@ -120,6 +121,7 @@ final class URPClient {
             throw primaryError ?? URPError.invalidURL
         }
 
+        try Task.checkCancellation()
         if clearJarOnRetry {
             jar.clear()
         }
@@ -140,12 +142,14 @@ final class URPClient {
     // MARK: - Captcha + Login (CRITICAL ORDER: GET /img/captcha.jpg -> GET /login -> POST /j_spring_security_check)
 
     func fetchCaptcha() async throws -> URPCaptchaChallenge {
+        try Task.checkCancellation()
         jar.clear()
+        lastCaptchaChallenge = nil
 
         // Step 1: GET /img/captcha.jpg (establishes JSESSIONID & binds captcha; auto-falls back between http/https on 502/503/504 or TLS error)
         let (capData, capResp) = try await sendWithSchemeFallback(
             allowRedirects: false,
-            timeout: 25,
+            timeout: 10,
             clearJarOnRetry: true
         ) { base in
             guard let capURL = URL(string: "\(base)/img/captcha.jpg") else {
@@ -161,6 +165,8 @@ final class URPClient {
             throw URPError.network("获取验证码失败（HTTP \(capResp.statusCode)）")
         }
 
+        try Task.checkCancellation()
+
         // Step 2: GET /login on the confirmed working baseURL (extract hidden tokenValue without invalidating captcha)
         guard let loginURL = URL(string: "\(baseURL)/login") else {
             throw URPError.invalidURL
@@ -168,19 +174,24 @@ final class URPClient {
         var loginReq = URLRequest(url: loginURL)
         loginReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
         loginReq.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-        let (loginData, _) = try await HTTPHelper.send(loginReq, jar: jar, allowRedirects: true, timeout: 25)
+        let (loginData, _) = try await HTTPHelper.send(loginReq, jar: jar, allowRedirects: true, timeout: 10)
         let html = String(data: loginData, encoding: .utf8) ?? ""
         let token = Self.firstMatch(in: html, pattern: #"id=["']tokenValue["'][^>]*value=["']([^"']*)["']"#)
             ?? Self.firstMatch(in: html, pattern: #"name=["']tokenValue["'][^>]*value=["']([^"']*)["']"#)
             ?? ""
 
-        return URPCaptchaChallenge(imageData: capData, tokenValue: token, effectiveBaseURL: baseURL)
+        let challenge = URPCaptchaChallenge(imageData: capData, tokenValue: token, effectiveBaseURL: baseURL)
+        lastCaptchaChallenge = challenge
+        return challenge
     }
 
     func login(account: String, password: String, captcha: String, tokenValue: String) async throws {
+        try Task.checkCancellation()
         guard let url = URL(string: "\(baseURL)/j_spring_security_check") else {
             throw URPError.invalidURL
         }
+        // Submitting consumes the active captcha on URP
+        lastCaptchaChallenge = nil
         let hashed = CryptoHelper.urpPasswordHash(password)
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -196,7 +207,7 @@ final class URPClient {
             ("tokenValue", tokenValue)
         ])
 
-        let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: false, timeout: 30)
+        let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: false, timeout: 15)
         let location = (http.value(forHTTPHeaderField: "Location") ?? "").lowercased()
         let body = String(data: data, encoding: .utf8) ?? ""
 
@@ -218,34 +229,50 @@ final class URPClient {
         throw URPError.network("登录未通过（HTTP \(http.statusCode)）")
     }
 
-    /// Auto-login loop using remote OCR (up to 5 attempts). Aborts immediately on badCredentials.
+    /// Auto-login loop using remote OCR (up to `maxTry` attempts).
+    /// Aborts immediately on `badCredentials`, cancellation, or unreachable/timed-out OCR.
     func loginAuto(
         account: String,
         password: String,
         ocrBase: String,
         ocrToken: String,
-        maxTry: Int = 5
+        maxTry: Int = 3,
+        onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws {
+        let attempts = max(1, maxTry)
         var lastError: Error = URPError.badCaptcha
-        for _ in 0..<maxTry {
+        for attempt in 1...attempts {
+            try Task.checkCancellation()
+            onProgress?("第 \(attempt)/\(attempts) 次：拉取验证码...")
             let challenge = try await fetchCaptcha()
+
+            try Task.checkCancellation()
+            onProgress?("第 \(attempt)/\(attempts) 次：远程识别验证码...")
             guard let guess = await recognizeCaptcha(imageData: challenge.imageData, ocrBase: ocrBase, ocrToken: ocrToken),
                   !guess.isEmpty else {
-                lastError = URPError.network("远程验证码识别暂时不可用，请手动输入验证码")
-                continue
+                try Task.checkCancellation()
+                throw URPError.network("远程验证码识别超时或不可达，已切换为手动输入")
             }
+
+            try Task.checkCancellation()
+            onProgress?("第 \(attempt)/\(attempts) 次：提交登录...")
             do {
                 try await login(account: account, password: password, captcha: guess, tokenValue: challenge.tokenValue)
+                try Task.checkCancellation()
+                onProgress?("验证登录会话...")
                 if await isSessionAlive() {
                     return
                 }
+                lastError = URPError.needLogin
+            } catch is CancellationError {
+                throw CancellationError()
             } catch URPError.badCredentials {
                 throw URPError.badCredentials
             } catch URPError.badCaptcha {
                 lastError = URPError.badCaptcha
                 continue
             } catch {
-                lastError = error
+                throw error
             }
         }
         throw lastError
@@ -273,29 +300,27 @@ final class URPClient {
     // MARK: - Remote OCR Client (`captcha_ocr.py` + `ocr_probe.py`)
 
     func recognizeCaptcha(imageData: Data, ocrBase: String, ocrToken: String) async -> String? {
+        if Task.isCancelled { return nil }
         let base = ocrBase.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !base.isEmpty, let url = URL(string: "\(base)/ocr") else { return nil }
         let payload: [String: Any] = ["image": imageData.base64EncodedString()]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
 
-        for attempt in 0..<3 {
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue(ocrToken, forHTTPHeaderField: "X-Token")
-            req.setValue("tgu-captcha-client/1.0", forHTTPHeaderField: "User-Agent")
-            req.httpBody = body
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(ocrToken, forHTTPHeaderField: "X-Token")
+        req.setValue("tgu-captcha-client/1.0", forHTTPHeaderField: "User-Agent")
+        req.httpBody = body
 
-            if let (data, http) = try? await HTTPHelper.send(req, timeout: 25) {
-                if http.statusCode == 401 { return nil }
-                if http.statusCode == 200,
-                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let guess = obj["guess"] as? String {
-                    let trimmed = guess.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { return trimmed }
-                }
+        if let (data, http) = try? await HTTPHelper.send(req, timeout: 7) {
+            if http.statusCode == 401 { return nil }
+            if http.statusCode == 200,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let guess = obj["guess"] as? String {
+                let trimmed = guess.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
             }
-            try? await Task.sleep(nanoseconds: UInt64(1_200_000_000 * (attempt + 1)))
         }
         return nil
     }

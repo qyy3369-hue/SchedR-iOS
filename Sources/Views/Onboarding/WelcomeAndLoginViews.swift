@@ -214,6 +214,7 @@ struct LoginView: View {
     @State private var captchaCode: String = ""
     @State private var challenge: URPCaptchaChallenge? = nil
     @State private var loginClient: URPClient? = nil
+    @State private var loginTask: Task<Void, Never>? = nil
     @State private var manualMode: Bool = false
     @State private var isLoading: Bool = false
     @State private var statusText: String = ""
@@ -387,7 +388,10 @@ struct LoginView: View {
                         VStack(spacing: 14) {
                             Button {
                                 HapticFeedback.medium()
-                                Task { await performLogin() }
+                                loginTask?.cancel()
+                                loginTask = Task {
+                                    await performLogin()
+                                }
                             } label: {
                                 HStack(spacing: 8) {
                                     if isLoading {
@@ -412,8 +416,31 @@ struct LoginView: View {
                             .buttonStyle(ScalePressButtonStyle())
                             .disabled(!canSubmit)
 
+                            if isLoading {
+                                Button {
+                                    HapticFeedback.light()
+                                    cancelAndSwitchToManual()
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.subheadline.weight(.semibold))
+                                        Text("取消并改用手动验证码")
+                                            .font(.subheadline.weight(.semibold))
+                                    }
+                                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(CDSColors.brandSoft(scheme), in: Capsule())
+                                }
+                                .buttonStyle(ScalePressButtonStyle())
+                            }
+
                             Button {
                                 HapticFeedback.light()
+                                loginTask?.cancel()
+                                loginTask = nil
+                                isLoading = false
+                                statusText = ""
                                 app.settings.guestMode = true
                                 app.saveSettings()
                             } label: {
@@ -433,6 +460,10 @@ struct LoginView: View {
             .onAppear {
                 if account.isEmpty { account = app.settings.account }
             }
+            .onDisappear {
+                loginTask?.cancel()
+                loginTask = nil
+            }
         }
     }
 
@@ -445,6 +476,17 @@ struct LoginView: View {
         return client
     }
 
+    private func cancelAndSwitchToManual() {
+        loginTask?.cancel()
+        loginTask = nil
+        isLoading = false
+        statusText = ""
+        manualMode = true
+        challenge = nil
+        errorText = "已取消自动识别，请输入图中验证码"
+        Task { await refreshCaptcha(clearError: false) }
+    }
+
     private func refreshCaptcha(clearError: Bool = true) async {
         let client = activeLoginClient()
         do {
@@ -454,7 +496,12 @@ struct LoginView: View {
                 app.syncURPBaseURLIfNeeded(from: client)
             }
             if clearError { errorText = "" }
+        } catch is CancellationError {
+            return
         } catch {
+            if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled {
+                return
+            }
             errorText = "拉取验证码失败：\(error.localizedDescription)"
         }
     }
@@ -464,32 +511,56 @@ struct LoginView: View {
         errorText = ""
         let acc = account.trimmingCharacters(in: .whitespacesAndNewlines)
         let client = activeLoginClient()
-        defer { isLoading = false; statusText = "" }
+        defer {
+            if !Task.isCancelled {
+                isLoading = false
+                statusText = ""
+                loginTask = nil
+            }
+        }
 
         do {
             if manualMode {
                 if challenge == nil { await refreshCaptcha() }
                 guard let ch = challenge else { throw URPError.network("请先刷新验证码") }
+                try Task.checkCancellation()
                 statusText = "正在提交验证码登录..."
                 try await client.login(account: acc, password: password, captcha: captchaCode, tokenValue: ch.tokenValue)
             } else {
-                statusText = "正在自动识别验证码登录..."
+                statusText = "第 1/3 次：拉取验证码..."
                 do {
                     try await client.loginAuto(
                         account: acc,
                         password: password,
                         ocrBase: app.settings.ocrBaseUrl,
-                        ocrToken: app.settings.ocrToken
+                        ocrToken: app.settings.ocrToken,
+                        onProgress: { msg in
+                            Task { @MainActor in
+                                if isLoading {
+                                    statusText = msg
+                                }
+                            }
+                        }
                     )
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch URPError.badCredentials {
                     throw URPError.badCredentials
                 } catch {
+                    if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled {
+                        throw CancellationError()
+                    }
                     // Automatically fallback to manual captcha mode
                     manualMode = true
-                    throw URPError.network("自动识别未通过，已切换为手动验证码，请输入后重试")
+                    let detail = error.localizedDescription
+                    if detail.contains("手动") {
+                        throw URPError.network(detail)
+                    }
+                    throw URPError.network("自动识别未通过（\(detail)），已切换为手动验证码，请输入后重试")
                 }
             }
 
+            try Task.checkCancellation()
             app.settings.account = acc
             app.settings.guestMode = false
             if client.baseURL != app.settings.baseUrl {
@@ -517,9 +588,20 @@ struct LoginView: View {
             }
             HapticFeedback.success()
             app.showToast("欢迎回来！已同步 \(sched.courses.count) 条课程")
+        } catch is CancellationError {
+            return
         } catch {
+            if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled {
+                return
+            }
             errorText = error.localizedDescription
-            if manualMode { await refreshCaptcha(clearError: false) }
+            if manualMode {
+                if let reused = client.lastCaptchaChallenge {
+                    challenge = reused
+                } else {
+                    await refreshCaptcha(clearError: false)
+                }
+            }
         }
     }
 }
