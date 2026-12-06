@@ -33,6 +33,15 @@
       },
       "versions": [
         {
+          "version": "1.0.11",
+          "buildVersion": "11",
+          "date": "2026-12-06T08:35:17Z",
+          "localizedDescription": "使用场馆占用数据保留可用座位的预约入口",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.11/SchedR-iOS.ipa",
+          "size": 2521048,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.10",
           "buildVersion": "10",
           "date": "2026-12-06T08:25:50Z",
