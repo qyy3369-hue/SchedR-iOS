@@ -213,6 +213,7 @@ struct LoginView: View {
     @State private var password: String = ""
     @State private var captchaCode: String = ""
     @State private var challenge: URPCaptchaChallenge? = nil
+    @State private var loginClient: URPClient? = nil
     @State private var manualMode: Bool = false
     @State private var isLoading: Bool = false
     @State private var statusText: String = ""
@@ -435,10 +436,24 @@ struct LoginView: View {
         }
     }
 
-    private func refreshCaptcha() async {
+    private func activeLoginClient() -> URPClient {
+        if let existing = loginClient {
+            return existing
+        }
+        let client = app.urpClient
+        loginClient = client
+        return client
+    }
+
+    private func refreshCaptcha(clearError: Bool = true) async {
+        let client = activeLoginClient()
         do {
-            challenge = try await app.urpClient.fetchCaptcha()
-            errorText = ""
+            let ch = try await client.fetchCaptcha()
+            challenge = ch
+            if client.baseURL != app.settings.baseUrl {
+                app.syncURPBaseURLIfNeeded(from: client)
+            }
+            if clearError { errorText = "" }
         } catch {
             errorText = "拉取验证码失败：\(error.localizedDescription)"
         }
@@ -448,6 +463,7 @@ struct LoginView: View {
         isLoading = true
         errorText = ""
         let acc = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        let client = activeLoginClient()
         defer { isLoading = false; statusText = "" }
 
         do {
@@ -455,11 +471,11 @@ struct LoginView: View {
                 if challenge == nil { await refreshCaptcha() }
                 guard let ch = challenge else { throw URPError.network("请先刷新验证码") }
                 statusText = "正在提交验证码登录..."
-                try await app.urpClient.login(account: acc, password: password, captcha: captchaCode, tokenValue: ch.tokenValue)
+                try await client.login(account: acc, password: password, captcha: captchaCode, tokenValue: ch.tokenValue)
             } else {
                 statusText = "正在自动识别验证码登录..."
                 do {
-                    try await app.urpClient.loginAuto(
+                    try await client.loginAuto(
                         account: acc,
                         password: password,
                         ocrBase: app.settings.ocrBaseUrl,
@@ -470,28 +486,32 @@ struct LoginView: View {
                 } catch {
                     // Automatically fallback to manual captcha mode
                     manualMode = true
-                    await refreshCaptcha()
                     throw URPError.network("自动识别未通过，已切换为手动验证码，请输入后重试")
                 }
             }
 
             app.settings.account = acc
             app.settings.guestMode = false
+            if client.baseURL != app.settings.baseUrl {
+                app.settings.baseUrl = client.baseURL
+            }
+            app.syncURPBaseURLIfNeeded(from: client)
             if app.settings.rememberPassword {
                 KeychainStore.save(password, forKey: "urp_password")
             }
 
             statusText = "登录成功，正在拉取本学期课表..."
-            let sched = try await app.urpClient.fetchSchedule(account: acc)
+            let sched = try await client.fetchSchedule(account: acc)
+            app.syncURPBaseURLIfNeeded(from: client)
             app.saveSchedule(sched)
 
             // Best-effort initial fetch of scores & exams
             statusText = "正在拉取成绩与考试..."
-            if let scores = try? await app.urpClient.fetchScores() {
+            if let scores = try? await client.fetchScores() {
                 app.scoresSnapshot = ScoresSnapshot(items: scores, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
                 JSONFileStore.save(app.scoresSnapshot, fileName: "scores_cache.json")
             }
-            if let exams = try? await app.urpClient.fetchExams() {
+            if let exams = try? await client.fetchExams() {
                 app.examsSnapshot = ExamsSnapshot(items: exams, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
                 JSONFileStore.save(app.examsSnapshot, fileName: "exams_cache.json")
             }
@@ -499,7 +519,7 @@ struct LoginView: View {
             app.showToast("欢迎回来！已同步 \(sched.courses.count) 条课程")
         } catch {
             errorText = error.localizedDescription
-            if manualMode { await refreshCaptcha() }
+            if manualMode { await refreshCaptcha(clearError: false) }
         }
     }
 }

@@ -35,7 +35,7 @@ struct CachedSchedule: Codable, Hashable {
     var fetchedAt: Int64
     var student: StudentInfo = StudentInfo()
     var courses: [CourseBlock] = []
-    var baseUrl: String = "https://jwxs.tiangong.edu.cn"
+    var baseUrl: String = "http://jwxs.tiangong.edu.cn"
 }
 
 struct PeriodTime: Codable, Hashable, Identifiable {

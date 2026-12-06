@@ -51,8 +51,28 @@ final class AppState: ObservableObject {
     @Published var toastMessage: String? = nil
     @Published var pendingUpdate: UpdateInfo? = nil
 
+    private var cachedURPClient: URPClient?
+    private var cachedURPBaseURL: String = ""
+
     var urpClient: URPClient {
-        URPClient(baseURL: settings.baseUrl)
+        let normalized = URPClient.normalizeBaseURL(settings.baseUrl)
+        if let existing = cachedURPClient,
+           cachedURPBaseURL == normalized || existing.baseURL == normalized {
+            return existing
+        }
+        let client = URPClient(baseURL: normalized)
+        cachedURPClient = client
+        cachedURPBaseURL = normalized
+        return client
+    }
+
+    func syncURPBaseURLIfNeeded(from client: URPClient) {
+        let effective = URPClient.normalizeBaseURL(client.baseURL)
+        cachedURPBaseURL = effective
+        if URPClient.normalizeBaseURL(settings.baseUrl) != effective {
+            settings.baseUrl = effective
+            saveSettings()
+        }
     }
 
     var isLoggedIn: Bool {
@@ -71,7 +91,12 @@ final class AppState: ObservableObject {
     }
 
     init() {
-        let loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        var loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        let needsBaseUrlMigration = URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "https://jwxs.tiangong.edu.cn"
+        if needsBaseUrlMigration {
+            loadedSettings.baseUrl = URPClient.defaultBaseURL
+            JSONFileStore.save(loadedSettings, fileName: "settings.json")
+        }
         let loadedSchedule = JSONFileStore.loadOptional(CachedSchedule.self, fileName: "schedule_cache.json")
         self.settings = loadedSettings
         self.schedule = loadedSchedule
@@ -180,7 +205,14 @@ final class AppState: ObservableObject {
     }
 
     func reloadAllFromDisk() {
-        self.settings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        var loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        if URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "https://jwxs.tiangong.edu.cn" {
+            loadedSettings.baseUrl = URPClient.defaultBaseURL
+            JSONFileStore.save(loadedSettings, fileName: "settings.json")
+        }
+        self.settings = loadedSettings
+        self.cachedURPClient = nil
+        self.cachedURPBaseURL = ""
         self.schedule = JSONFileStore.loadOptional(CachedSchedule.self, fileName: "schedule_cache.json")
         self.adjustments = JSONFileStore.load([CourseAdjustment].self, fileName: "course_adjustments.json", defaultValue: [])
         self.changes = JSONFileStore.load([CourseChange].self, fileName: "course_changes.json", defaultValue: [])
@@ -251,7 +283,10 @@ final class AppState: ObservableObject {
 
     func ensureURPSession() async throws {
         let client = urpClient
-        if await client.isSessionAlive() { return }
+        if await client.isSessionAlive() {
+            syncURPBaseURLIfNeeded(from: client)
+            return
+        }
         let pw = KeychainStore.load(forKey: "urp_password")
         guard !settings.account.isEmpty, !pw.isEmpty, settings.ocrEnabled else {
             throw URPError.needLogin
@@ -262,20 +297,25 @@ final class AppState: ObservableObject {
             ocrBase: settings.ocrBaseUrl,
             ocrToken: settings.ocrToken
         )
+        syncURPBaseURLIfNeeded(from: client)
     }
 
     func syncScheduleFromURP() async throws {
         isSyncingURP = true
         defer { isSyncingURP = false }
+        let client = urpClient
         try await ensureURPSession()
-        let fetched = try await urpClient.fetchSchedule(account: settings.account)
+        let fetched = try await client.fetchSchedule(account: settings.account)
+        syncURPBaseURLIfNeeded(from: client)
         saveSchedule(fetched)
         showToast("课表已同步，共 \(fetched.courses.count) 条排课")
     }
 
     func syncScoresFromURP() async throws {
+        let client = urpClient
         try await ensureURPSession()
-        let items = try await urpClient.fetchScores()
+        let items = try await client.fetchScores()
+        syncURPBaseURLIfNeeded(from: client)
         let oldCount = scoresSnapshot.items.count
         scoresSnapshot = ScoresSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
         JSONFileStore.save(scoresSnapshot, fileName: "scores_cache.json")
@@ -286,8 +326,10 @@ final class AppState: ObservableObject {
     }
 
     func syncExamsFromURP() async throws {
+        let client = urpClient
         try await ensureURPSession()
-        let items = try await urpClient.fetchExams()
+        let items = try await client.fetchExams()
+        syncURPBaseURLIfNeeded(from: client)
         examsSnapshot = ExamsSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
         JSONFileStore.save(examsSnapshot, fileName: "exams_cache.json")
         showToast("已更新 \(items.count) 条考试安排")

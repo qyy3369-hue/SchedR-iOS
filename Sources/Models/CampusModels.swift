@@ -76,7 +76,7 @@ struct FriendRecord: Codable, Hashable, Identifiable {
     var id: String = UUID().uuidString
     var code: String = ""
     var nickname: String
-    var baseUrl: String = "https://jwxs.tiangong.edu.cn"
+    var baseUrl: String = "http://jwxs.tiangong.edu.cn"
     var account: String = ""
     var cachedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var xnm: Int = 2026

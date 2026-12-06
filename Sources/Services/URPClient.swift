@@ -23,20 +23,22 @@ enum URPError: LocalizedError {
 struct URPCaptchaChallenge {
     let imageData: Data
     let tokenValue: String
+    let effectiveBaseURL: String
 }
 
-/// Complete Swift port of `urp_bridge.py` + `captcha_ocr.py` for TGU (`https://jwxs.tiangong.edu.cn`).
+/// Complete Swift port of `urp_bridge.py` + `captcha_ocr.py` for TGU (`http://jwxs.tiangong.edu.cn`).
 final class URPClient {
-    static let defaultBaseURL = "https://jwxs.tiangong.edu.cn"
+    static let defaultBaseURL = "http://jwxs.tiangong.edu.cn"
     private static let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    let baseURL: String
+    var baseURL: String
     let jar: PersistentCookieJar
 
     init(baseURL: String = URPClient.defaultBaseURL, scopeKey: String? = nil) {
         let normalized = URPClient.normalizeBaseURL(baseURL)
         self.baseURL = normalized
-        let hash = String(CryptoHelper.md5Hex(scopeKey ?? normalized).prefix(16))
+        let jarKey = scopeKey ?? URPClient.hostKey(for: normalized)
+        let hash = String(CryptoHelper.md5Hex(jarKey).prefix(16))
         // CRITICAL: forceRootPath = true so /img/captcha.jpg's JSESSIONID applies to /j_spring_security_check
         self.jar = PersistentCookieJar(filename: "urp_\(hash).json", forceRootPath: true)
     }
@@ -45,32 +47,124 @@ final class URPClient {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return defaultBaseURL }
         if !s.hasPrefix("http://") && !s.hasPrefix("https://") {
-            s = "https://" + s
+            let scheme = s.lowercased().contains("tiangong.edu.cn") ? "http://" : "https://"
+            s = scheme + s
         }
         while s.hasSuffix("/") { s.removeLast() }
         return s
+    }
+
+    static func hostKey(for normalizedBaseURL: String) -> String {
+        if let url = URL(string: normalizedBaseURL), let host = url.host, !host.isEmpty {
+            if let port = url.port {
+                return "\(host.lowercased()):\(port)"
+            }
+            return host.lowercased()
+        }
+        return normalizedBaseURL
+            .replacingOccurrences(of: "https://", with: "")
+            .replacingOccurrences(of: "http://", with: "")
+            .lowercased()
+    }
+
+    static func toggledSchemeURL(_ urlString: String) -> String? {
+        if urlString.hasPrefix("https://") {
+            return "http://" + urlString.dropFirst("https://".count)
+        }
+        if urlString.hasPrefix("http://") {
+            return "https://" + urlString.dropFirst("http://".count)
+        }
+        return nil
+    }
+
+    private static func isFallbackHTTPStatus(_ code: Int) -> Bool {
+        code == 502 || code == 503 || code == 504
+    }
+
+    private static func isFallbackTransportError(_ error: Error) -> Bool {
+        if error is URPError { return false }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain {
+            return ns.code != NSURLErrorCancelled
+        }
+        return true
+    }
+
+    /// Sends a request against `self.baseURL`. On HTTP 502/503/504 or transport/TLS error,
+    /// flips `https://` <-> `http://`, updates `self.baseURL` if the alternate scheme works,
+    /// and retries once.
+    private func sendWithSchemeFallback(
+        allowRedirects: Bool,
+        timeout: TimeInterval,
+        clearJarOnRetry: Bool = false,
+        buildRequest: (String) throws -> URLRequest
+    ) async throws -> (Data, HTTPURLResponse) {
+        let primaryBase = self.baseURL
+        let primaryReq = try buildRequest(primaryBase)
+        var primaryError: Error?
+        var primaryResult: (Data, HTTPURLResponse)?
+
+        do {
+            let (data, http) = try await HTTPHelper.send(primaryReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
+            if !Self.isFallbackHTTPStatus(http.statusCode) {
+                return (data, http)
+            }
+            primaryResult = (data, http)
+        } catch {
+            guard Self.isFallbackTransportError(error) else { throw error }
+            primaryError = error
+        }
+
+        guard let fallbackBase = Self.toggledSchemeURL(primaryBase) else {
+            if let res = primaryResult { return res }
+            throw primaryError ?? URPError.invalidURL
+        }
+
+        if clearJarOnRetry {
+            jar.clear()
+        }
+        let fallbackReq = try buildRequest(fallbackBase)
+        do {
+            let (data, http) = try await HTTPHelper.send(fallbackReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
+            if !Self.isFallbackHTTPStatus(http.statusCode) {
+                self.baseURL = fallbackBase
+                return (data, http)
+            }
+            return primaryResult ?? (data, http)
+        } catch {
+            if let res = primaryResult { return res }
+            throw primaryError ?? error
+        }
     }
 
     // MARK: - Captcha + Login (CRITICAL ORDER: GET /img/captcha.jpg -> GET /login -> POST /j_spring_security_check)
 
     func fetchCaptcha() async throws -> URPCaptchaChallenge {
         jar.clear()
-        guard let capURL = URL(string: "\(baseURL)/img/captcha.jpg"),
-              let loginURL = URL(string: "\(baseURL)/login") else {
-            throw URPError.invalidURL
-        }
 
-        // Step 1: GET /img/captcha.jpg (establishes JSESSIONID & binds captcha)
-        var capReq = URLRequest(url: capURL)
-        capReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-        capReq.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-        capReq.setValue("\(baseURL)/login", forHTTPHeaderField: "Referer")
-        let (capData, capResp) = try await HTTPHelper.send(capReq, jar: jar, allowRedirects: false, timeout: 25)
+        // Step 1: GET /img/captcha.jpg (establishes JSESSIONID & binds captcha; auto-falls back between http/https on 502/503/504 or TLS error)
+        let (capData, capResp) = try await sendWithSchemeFallback(
+            allowRedirects: false,
+            timeout: 25,
+            clearJarOnRetry: true
+        ) { base in
+            guard let capURL = URL(string: "\(base)/img/captcha.jpg") else {
+                throw URPError.invalidURL
+            }
+            var capReq = URLRequest(url: capURL)
+            capReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            capReq.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            capReq.setValue("\(base)/login", forHTTPHeaderField: "Referer")
+            return capReq
+        }
         guard capResp.statusCode == 200, !capData.isEmpty else {
             throw URPError.network("获取验证码失败（HTTP \(capResp.statusCode)）")
         }
 
-        // Step 2: GET /login (extract hidden tokenValue without invalidating captcha)
+        // Step 2: GET /login on the confirmed working baseURL (extract hidden tokenValue without invalidating captcha)
+        guard let loginURL = URL(string: "\(baseURL)/login") else {
+            throw URPError.invalidURL
+        }
         var loginReq = URLRequest(url: loginURL)
         loginReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
         loginReq.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
@@ -80,7 +174,7 @@ final class URPClient {
             ?? Self.firstMatch(in: html, pattern: #"name=["']tokenValue["'][^>]*value=["']([^"']*)["']"#)
             ?? ""
 
-        return URPCaptchaChallenge(imageData: capData, tokenValue: token)
+        return URPCaptchaChallenge(imageData: capData, tokenValue: token, effectiveBaseURL: baseURL)
     }
 
     func login(account: String, password: String, captcha: String, tokenValue: String) async throws {
@@ -158,14 +252,16 @@ final class URPClient {
     }
 
     func isSessionAlive() async -> Bool {
-        guard let url = URL(string: "\(baseURL)/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback") else {
-            return false
-        }
-        var req = URLRequest(url: url)
-        req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-        req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        req.setValue("\(baseURL)/student/courseSelect/thisSemesterCurriculum/index", forHTTPHeaderField: "Referer")
-        guard let (data, http) = try? await HTTPHelper.send(req, jar: jar, allowRedirects: false, timeout: 15),
+        guard let (data, http) = try? await sendWithSchemeFallback(allowRedirects: false, timeout: 15, buildRequest: { base in
+            guard let url = URL(string: "\(base)/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback") else {
+                throw URPError.invalidURL
+            }
+            var req = URLRequest(url: url)
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            req.setValue("\(base)/student/courseSelect/thisSemesterCurriculum/index", forHTTPHeaderField: "Referer")
+            return req
+        }),
               http.statusCode == 200,
               let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               text.hasPrefix("{") else {
@@ -254,16 +350,20 @@ final class URPClient {
     // MARK: - Fetch Schedule
 
     func fetchSchedule(account: String) async throws -> CachedSchedule {
-        guard let url = URL(string: "\(baseURL)/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback") else {
-            throw URPError.invalidURL
+        let (data, http) = try await sendWithSchemeFallback(allowRedirects: false, timeout: 30) { base in
+            guard let url = URL(string: "\(base)/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback") else {
+                throw URPError.invalidURL
+            }
+            var req = URLRequest(url: url)
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
+            req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            req.setValue("\(base)/student/courseSelect/thisSemesterCurriculum/index", forHTTPHeaderField: "Referer")
+            return req
         }
-        var req = URLRequest(url: url)
-        req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-        req.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
-        req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        req.setValue("\(baseURL)/student/courseSelect/thisSemesterCurriculum/index", forHTTPHeaderField: "Referer")
-
-        let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: false, timeout: 30)
+        if Self.isFallbackHTTPStatus(http.statusCode) {
+            throw URPError.network("教务系统暂时不可用（HTTP \(http.statusCode)）")
+        }
         if [301, 302, 303].contains(http.statusCode) {
             throw URPError.needLogin
         }
@@ -369,13 +469,20 @@ final class URPClient {
 
         var lastError: Error = URPError.parse("未能获取到成绩接口")
         for indexPath in indexPaths {
-            guard let indexURL = URL(string: "\(baseURL)\(indexPath)") else { continue }
-            var req = URLRequest(url: indexURL)
-            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-            req.setValue("text/html,application/xhtml+xml,*/*;q=0.8", forHTTPHeaderField: "Accept")
-            req.setValue("\(baseURL)/index", forHTTPHeaderField: "Referer")
-
-            let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: true, timeout: 25)
+            let (data, http) = try await sendWithSchemeFallback(allowRedirects: true, timeout: 25) { base in
+                guard let indexURL = URL(string: "\(base)\(indexPath)") else {
+                    throw URPError.invalidURL
+                }
+                var req = URLRequest(url: indexURL)
+                req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+                req.setValue("text/html,application/xhtml+xml,*/*;q=0.8", forHTTPHeaderField: "Accept")
+                req.setValue("\(base)/index", forHTTPHeaderField: "Referer")
+                return req
+            }
+            if Self.isFallbackHTTPStatus(http.statusCode) {
+                lastError = URPError.network("教务系统暂时不可用（HTTP \(http.statusCode)）")
+                continue
+            }
             let finalURL = http.url?.absoluteString.lowercased() ?? ""
             let html = String(data: data, encoding: .utf8) ?? ""
             if finalURL.contains("/login") || finalURL.contains("gotologin")
@@ -393,16 +500,24 @@ final class URPClient {
                 continue
             }
 
-            let cbURLStr = cbPath.hasPrefix("http") ? cbPath : "\(baseURL)\(cbPath.hasPrefix("/") ? "" : "/")\(cbPath)"
-            guard let cbURL = URL(string: cbURLStr) else { continue }
-            var cbReq = URLRequest(url: cbURL)
-            cbReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-            cbReq.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-            cbReq.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
-            cbReq.setValue("\(baseURL)\(indexPath)", forHTTPHeaderField: "Referer")
-
             do {
-                let (cbData, cbHttp) = try await HTTPHelper.send(cbReq, jar: jar, allowRedirects: false, timeout: 30)
+                let (cbData, cbHttp) = try await sendWithSchemeFallback(allowRedirects: false, timeout: 30) { base in
+                    let cbURLStr: String
+                    if cbPath.hasPrefix("http://") || cbPath.hasPrefix("https://") {
+                        cbURLStr = cbPath
+                    } else {
+                        cbURLStr = "\(base)\(cbPath.hasPrefix("/") ? "" : "/")\(cbPath)"
+                    }
+                    guard let cbURL = URL(string: cbURLStr) else {
+                        throw URPError.invalidURL
+                    }
+                    var cbReq = URLRequest(url: cbURL)
+                    cbReq.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+                    cbReq.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+                    cbReq.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
+                    cbReq.setValue("\(base)\(indexPath)", forHTTPHeaderField: "Referer")
+                    return cbReq
+                }
                 if [301, 302, 303].contains(cbHttp.statusCode) { throw URPError.needLogin }
                 let items = Self.parseScorePayload(cbData)
                 if !items.isEmpty { return items }
@@ -419,13 +534,19 @@ final class URPClient {
 
     func fetchExams() async throws -> [ExamItem] {
         let primaryPath = "/student/examinationManagement/examPlan/index"
-        guard let url = URL(string: "\(baseURL)\(primaryPath)") else { throw URPError.invalidURL }
-        var req = URLRequest(url: url)
-        req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-        req.setValue("text/html,application/xhtml+xml,*/*;q=0.8", forHTTPHeaderField: "Accept")
-        req.setValue("\(baseURL)/index", forHTTPHeaderField: "Referer")
-
-        let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: true, timeout: 25)
+        let (data, http) = try await sendWithSchemeFallback(allowRedirects: true, timeout: 25) { base in
+            guard let url = URL(string: "\(base)\(primaryPath)") else {
+                throw URPError.invalidURL
+            }
+            var req = URLRequest(url: url)
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("text/html,application/xhtml+xml,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            req.setValue("\(base)/index", forHTTPHeaderField: "Referer")
+            return req
+        }
+        if Self.isFallbackHTTPStatus(http.statusCode) {
+            throw URPError.network("教务系统暂时不可用（HTTP \(http.statusCode)）")
+        }
         let finalURL = http.url?.absoluteString.lowercased() ?? ""
         let html = String(data: data, encoding: .utf8) ?? ""
         if finalURL.contains("/login") || finalURL.contains("gotologin") || html.contains("j_spring_security_check") {
