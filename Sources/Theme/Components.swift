@@ -170,6 +170,17 @@ struct AppleMusicSegmentBar: View {
     @Environment(\.colorScheme) private var scheme
     @Namespace private var ns
 
+    private var selectedPillGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(red: 0.784, green: 0.063, blue: 0.180), // #C8102E (>5.9:1 vs white)
+                Color(red: 0.722, green: 0.059, blue: 0.165)  // #B80F2A (>6.6:1 vs white)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     var body: some View {
         HStack(spacing: 3) {
             ForEach(Array(titles.enumerated()), id: \.offset) { idx, title in
@@ -185,7 +196,7 @@ struct AppleMusicSegmentBar: View {
                     }
                 } label: {
                     Text(title)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? Color.white : CDSColors.inkSecondary(scheme))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -195,9 +206,9 @@ struct AppleMusicSegmentBar: View {
                         .background {
                             if isSelected {
                                 Capsule()
-                                    .fill(CDSColors.brandGradient)
+                                    .fill(selectedPillGradient)
                                     .matchedGeometryEffect(id: "am_seg_pill", in: ns)
-                                    .shadow(color: CDSColors.brand.opacity(0.25), radius: 5, y: 2)
+                                    .shadow(color: Color(red: 0.722, green: 0.059, blue: 0.165).opacity(0.28), radius: 5, y: 2)
                             }
                         }
                 }

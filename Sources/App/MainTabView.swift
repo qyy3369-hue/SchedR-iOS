@@ -26,8 +26,11 @@ struct MainTabView: View {
     @State private var now: Date = Date()
     @State private var miniBarSelectedCourse: CourseBlock? = nil
     @State private var dismissedSlotId: String? = nil
+    @State private var isKeyboardVisible: Bool = false
 
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    private let keyboardWillShow = NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
+    private let keyboardWillHide = NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
 
     private var visibleTabs: [TabItemID] {
         let v = app.settings.bottomBar.visible
@@ -94,10 +97,10 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             CDSColors.canvas(scheme).ignoresSafeArea()
 
-            // Active Tab Content
+            // Active Tab Content with dynamic SwiftUI safeAreaInset floating chrome
             Group {
                 switch app.selectedTab {
                 case .schedule:
@@ -113,30 +116,36 @@ struct MainTabView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: shouldShowMiniBar ? 148 : 86)
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isKeyboardVisible {
+                    VStack(spacing: 8) {
+                        if let state = liveMiniBarState, dismissedSlotId != state.slot.id {
+                            nowPlayingMiniBar(state: state)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else {
+                            quickToolsGrabber
+                        }
 
-            // Apple Music Floating Chrome: "Now Playing" Live Class Mini-Bar + Floating Liquid Glass Tab Bar
-            VStack(spacing: 8) {
-                if let state = liveMiniBarState, dismissedSlotId != state.slot.id {
-                    nowPlayingMiniBar(state: state)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    quickToolsGrabber
+                        floatingLiquidGlassTabBar
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
+                    .animation(
+                        app.settings.reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.84),
+                        value: shouldShowMiniBar
+                    )
                 }
-
-                floatingLiquidGlassTabBar
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 6)
-            .animation(
-                app.settings.reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.84),
-                value: shouldShowMiniBar
-            )
         }
         .tint(CDSColors.brandForeground(scheme))
         .onReceive(timer) { now = $0 }
+        .onReceive(keyboardWillShow) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(keyboardWillHide) { _ in
+            isKeyboardVisible = false
+        }
         .sheet(item: $miniBarSelectedCourse) { course in
             CourseDetailSheet(course: course, week: todayWeek)
         }
@@ -189,13 +198,13 @@ struct MainTabView: View {
             app.showToolsSheet = true
         } label: {
             Capsule()
-                .fill(CDSColors.inkSecondary(scheme).opacity(0.35))
-                .frame(width: 40, height: 4.5)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 28)
+                .fill(CDSColors.inkSecondary(scheme).opacity(0.38))
+                .frame(width: 42, height: 4.5)
+                .frame(minWidth: 96, minHeight: 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("打开快捷工具抽屉")
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onEnded { value in
@@ -276,7 +285,7 @@ struct MainTabView: View {
             }
             .buttonStyle(.plain)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 Button {
                     HapticFeedback.light()
                     app.showToolsSheet = true
@@ -286,8 +295,11 @@ struct MainTabView: View {
                         .foregroundStyle(CDSColors.brandForeground(scheme))
                         .frame(width: 30, height: 30)
                         .background(CDSColors.brandSoft(scheme), in: Circle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(ScalePressButtonStyle(scale: 0.92))
+                .accessibilityLabel("快捷工具")
 
                 Button {
                     HapticFeedback.light()
@@ -298,12 +310,16 @@ struct MainTabView: View {
                         .foregroundStyle(CDSColors.inkSecondary(scheme))
                         .frame(width: 24, height: 24)
                         .background(CDSColors.elevatedSurface(scheme).opacity(0.85), in: Circle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(ScalePressButtonStyle(scale: 0.9))
+                .accessibilityLabel("关闭迷你栏")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(alignment: .bottom) {
             if let p = progressValue {

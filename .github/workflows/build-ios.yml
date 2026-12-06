@@ -85,6 +85,10 @@ jobs:
               print(f"ERROR: UILaunchScreen must be a dict, got: {type(info['UILaunchScreen'])}", file=sys.stderr)
               sys.exit(1)
 
+          if info["UILaunchScreen"].get("UIColorName") == "":
+              print("ERROR: UILaunchScreen.UIColorName must be omitted (not empty string) so iOS uses systemBackground", file=sys.stderr)
+              sys.exit(1)
+
           if not info["NSAppTransportSecurity"].get("NSAllowsArbitraryLoads", False):
               print("ERROR: NSAppTransportSecurity.NSAllowsArbitraryLoads must be true", file=sys.stderr)
               sys.exit(1)
