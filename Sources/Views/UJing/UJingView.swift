@@ -333,7 +333,7 @@ struct UJingView: View {
 /// Bridges UJing Alipay payment payloads on iOS via system URL Schemes.
 enum UJingAlipayBridge {
     @MainActor
-    static func openAlipayURL(_ raw: String, completion: (Bool) -> Void) {
+    static func openAlipayURL(_ raw: String, completion: @escaping (Bool) -> Void) {
         guard let url = URL(string: raw) else { completion(false); return }
         UIApplication.shared.open(url, options: [:]) { ok in
             completion(ok)
