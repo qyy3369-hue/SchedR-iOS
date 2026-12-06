@@ -22,7 +22,9 @@
       "category": "utilities",
       "screenshotURLs": [],
       "appPermissions": {
-        "entitlements": ["com.apple.security.application-groups"],
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
         "privacy": {
           "NSCameraUsageDescription": "用于扫描座位签到码、U净洗衣机/饮水机/吹风机设备二维码",
           "NSBluetoothAlwaysUsageDescription": "用于通过蓝牙直连并启动 U净 宿舍吹风机",
@@ -32,6 +34,15 @@
         }
       },
       "versions": [
+        {
+          "version": "1.0.16",
+          "buildVersion": "16",
+          "date": "2026-12-06T11:27:41Z",
+          "localizedDescription": "加入下一节课锁屏小组件",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.16/SchedR-iOS.ipa",
+          "size": 2669672,
+          "minOSVersion": "16.0"
+        },
         {
           "version": "1.0.15",
           "buildVersion": "15",
@@ -111,15 +122,6 @@
           "localizedDescription": "feat(ios): migrate to native iOS TabView & NavigationStack swipe-back and add SideStore source.json",
           "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.7/SchedR-iOS.ipa",
           "size": 2392694,
-          "minOSVersion": "16.0"
-        },
-        {
-          "version": "1.0.0",
-          "buildVersion": "6",
-          "date": "2026-12-06T07:08:44Z",
-          "localizedDescription": "URP 自动登录快速超时回退与实时进度提示，修复 iPhone 全面屏适配与 HTTP 502 回退。",
-          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.0-6/SchedR-iOS.ipa",
-          "size": 2486162,
           "minOSVersion": "16.0"
         }
       ]
