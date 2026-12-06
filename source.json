@@ -3,8 +3,8 @@
   "identifier": "com.schedule.rachelding.source",
   "subtitle": "天津工业大学校园助手 · iOS 原生版",
   "description": "基于开源项目 SchedR 移植的纯原生 SwiftUI 天津工业大学校园助手，支持 URP 课表/成绩/考试、宿舍双电费、学习通作业与座位预约、U净校园生活及蓝牙吹风。",
-  "iconURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-  "headerURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "iconURL": "https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "headerURL": "https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
   "website": "https://github.com/qyy3369-hue/SchedR-iOS",
   "tintColor": "#FA243C",
   "featuredApps": [
@@ -17,7 +17,7 @@
       "developerName": "qyy3369-hue",
       "subtitle": "天工大课表 / 成绩 / 电费 / 学习通 / U净",
       "localizedDescription": "天津工业大学（TGU）纯原生 SwiftUI 校园助手，无广告无开屏，账号与密码仅保存在本机 Keychain。\n\n核心功能：\n• 天工大 URP 教务：自动识别验证码登录、课表同步、成绩绩点统计、考试安排\n• 日程与课表：今日时间轴、多周网格课表、单双周、调课/停课、本地上课提醒\n• 宿舍电费：慧新E校照明电费（30天趋势曲线与预计可用天数）+ 空调电费\n• 学习通：通知中心、原生作业作答与传图、图书馆座位预约与扫码签到\n• U净校园生活：洗衣房下单、饮水机扫码、洗浴预约、CoreBluetooth 蓝牙直连吹风机\n• 好友课表、考研择校与复习计划、快递取件码、ZIP 整包备份恢复",
-      "iconURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "iconURL": "https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#FA243C",
       "category": "utilities",
       "screenshotURLs": [],
@@ -37,7 +37,7 @@
           "buildVersion": "8",
           "date": "2026-12-06T07:44:20Z",
           "localizedDescription": "fix(sidestore): declare NSBluetoothPeripheralUsageDescription & source identifier, add CI parity and concurrency lock",
-          "downloadURL": "https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.8/SchedR-iOS.ipa",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.8/SchedR-iOS.ipa",
           "size": 2392694,
           "minOSVersion": "16.0"
         },
@@ -46,7 +46,7 @@
           "buildVersion": "7",
           "date": "2026-12-06T07:36:51Z",
           "localizedDescription": "feat(ios): migrate to native iOS TabView & NavigationStack swipe-back and add SideStore source.json",
-          "downloadURL": "https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.7/SchedR-iOS.ipa",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.7/SchedR-iOS.ipa",
           "size": 2392694,
           "minOSVersion": "16.0"
         },
@@ -55,7 +55,7 @@
           "buildVersion": "6",
           "date": "2026-12-06T07:08:44Z",
           "localizedDescription": "URP 自动登录快速超时回退与实时进度提示，修复 iPhone 全面屏适配与 HTTP 502 回退。",
-          "downloadURL": "https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.0-6/SchedR-iOS.ipa",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.0-6/SchedR-iOS.ipa",
           "size": 2486162,
           "minOSVersion": "16.0"
         }
@@ -69,7 +69,7 @@
       "caption": "订阅后每次云端发布新版本都可在 SideStore 中一键升级更新，无需手动下载 IPA 文件。",
       "date": "2026-12-06T07:30:00Z",
       "tintColor": "#FA243C",
-      "imageURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "imageURL": "https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "notify": false,
       "url": "https://github.com/qyy3369-hue/SchedR-iOS/releases",
       "appID": "com.schedule.rachelding.ios"
