@@ -19,6 +19,24 @@ enum AppRoute: Identifiable, Hashable {
     }
 }
 
+enum URPSyncTarget: Hashable {
+    case schedule, scores, exams
+
+    var name: String {
+        switch self {
+        case .schedule: return "课表"
+        case .scores: return "成绩"
+        case .exams: return "考试安排"
+        }
+    }
+}
+
+struct URPVerificationRequest: Identifiable {
+    let id = UUID()
+    let account: String
+    let client: URPClient
+}
+
 @MainActor
 final class AppState: ObservableObject {
     // Core persistent state
@@ -51,7 +69,10 @@ final class AppState: ObservableObject {
     @Published var profilePath: [AppRoute] = []
     @Published var showToolsSheet: Bool = false
     @Published var selectedWeek: Int = 1
-    @Published private(set) var isSyncingURP: Bool = false
+    @Published private(set) var activeURPSync: URPSyncTarget?
+    @Published private(set) var urpVerification: URPVerificationRequest?
+
+    var isSyncingURP: Bool { activeURPSync == .schedule }
     @Published var toastMessage: String? = nil
     @Published var pendingUpdate: UpdateInfo? = nil
 
@@ -72,7 +93,8 @@ final class AppState: ObservableObject {
 
     private var cachedURPClient: URPClient?
     private var cachedURPBaseURL: String = ""
-    private var scheduleSyncTask: Task<Void, Never>?
+    private var urpSyncTask: Task<Void, Never>?
+    private var pendingURPSyncs: [URPSyncTarget] = []
 
     var urpClient: URPClient {
         let normalized = URPClient.normalizeBaseURL(settings.baseUrl)
@@ -225,6 +247,9 @@ final class AppState: ObservableObject {
     }
 
     func reloadAllFromDisk() {
+        urpSyncTask?.cancel()
+        cancelURPVerification()
+        pendingURPSyncs.removeAll()
         var loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
         if URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "https://jwxs.tiangong.edu.cn" {
             loadedSettings.baseUrl = URPClient.defaultBaseURL
@@ -301,93 +326,110 @@ final class AppState: ObservableObject {
 
     // MARK: - URP Sync Actions
 
-    func ensureURPSession() async throws {
-        let client = urpClient
-        let sessionAlive = try await client.isSessionAlive()
-        try Task.checkCancellation()
-        if sessionAlive {
-            syncURPBaseURLIfNeeded(from: client)
+    func syncFromURP(_ target: URPSyncTarget) async {
+        guard !settings.account.isEmpty else {
+            showToast("请先登录教务系统，再同步\(target.name)")
             return
         }
-        let pw = KeychainStore.load(forKey: "urp_password")
-        guard !settings.account.isEmpty, !pw.isEmpty, settings.ocrEnabled else {
-            throw URPError.needLogin
+        if activeURPSync != target, !pendingURPSyncs.contains(target) {
+            pendingURPSyncs.append(target)
         }
-        try await client.loginAuto(
-            account: settings.account,
-            password: pw,
-            ocrBase: settings.ocrBaseUrl,
-            ocrToken: settings.ocrToken
-        )
-        try Task.checkCancellation()
-        syncURPBaseURLIfNeeded(from: client)
+        await drainURPSyncs()
     }
 
-    func syncScheduleFromURP() async {
-        if let scheduleSyncTask {
-            await scheduleSyncTask.value
-            return
-        }
-        let account = settings.account
-        guard !account.isEmpty else {
-            showToast("请先登录教务系统，再同步课表")
+    private func drainURPSyncs() async {
+        guard urpVerification == nil else { return }
+        if let urpSyncTask {
+            await urpSyncTask.value
             return
         }
 
-        isSyncingURP = true
-        // Own the sync here so leaving the refresh view doesn't cancel the request.
+        // The queue stays alive when a pull-to-refresh view disappears.
         let task = Task {
             defer {
-                isSyncingURP = false
-                scheduleSyncTask = nil
+                activeURPSync = nil
+                urpSyncTask = nil
             }
-            let client = urpClient
-            do {
-                try await ensureURPSession()
-                let fetched = try await client.fetchSchedule(account: account)
-                try Task.checkCancellation()
-                guard settings.account == account, urpClient === client else { return }
-                syncURPBaseURLIfNeeded(from: client)
-                saveSchedule(fetched)
-                showToast("课表已同步，共 \(fetched.courses.count) 条排课")
-            } catch is CancellationError {
-                return
-            } catch {
-                if !Task.isCancelled {
-                    showToast(error.localizedDescription)
+            while !pendingURPSyncs.isEmpty, !Task.isCancelled {
+                let target = pendingURPSyncs.removeFirst()
+                activeURPSync = target
+                let account = settings.account
+                let client = urpClient
+                do {
+                    guard try await client.isSessionAlive() else { throw URPError.needLogin }
+                    try requireCurrentURPSession(account: account, client: client)
+                    try await fetchURP(target, account: account, client: client)
+                } catch URPError.needLogin {
+                    guard !Task.isCancelled, settings.account == account, urpClient === client else { continue }
+                    pendingURPSyncs.insert(target, at: 0)
+                    urpVerification = URPVerificationRequest(account: account, client: client)
+                    return
+                } catch is CancellationError {
+                    continue
+                } catch {
+                    if !Task.isCancelled {
+                        showToast(error.localizedDescription)
+                    }
                 }
             }
         }
-        scheduleSyncTask = task
+        urpSyncTask = task
         await task.value
     }
 
-    func syncScoresFromURP() async throws {
-        let client = urpClient
-        try await ensureURPSession()
-        let items = try await client.fetchScores()
-        syncURPBaseURLIfNeeded(from: client)
-        let oldCount = scoresSnapshot.items.count
-        scoresSnapshot = ScoresSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
-        JSONFileStore.save(scoresSnapshot, fileName: "scores_cache.json")
-        if oldCount > 0 && items.count > oldCount {
-            LocalNotifier.sendImmediate(title: "发现新成绩", body: "教务系统新增 \(items.count - oldCount) 门成绩记录")
-        }
-        showToast("已更新 \(items.count) 条成绩")
+    private func requireCurrentURPSession(account: String, client: URPClient) throws {
+        try Task.checkCancellation()
+        guard settings.account == account, urpClient === client else { throw CancellationError() }
     }
 
-    func syncExamsFromURP() async throws {
-        let client = urpClient
-        try await ensureURPSession()
-        let items = try await client.fetchExams()
+    private func fetchURP(_ target: URPSyncTarget, account: String, client: URPClient) async throws {
+        switch target {
+        case .schedule:
+            let fetched = try await client.fetchSchedule(account: account)
+            try requireCurrentURPSession(account: account, client: client)
+            saveSchedule(fetched)
+            showToast("课表已同步，共 \(fetched.courses.count) 条排课")
+        case .scores:
+            let items = try await client.fetchScores()
+            try requireCurrentURPSession(account: account, client: client)
+            let oldCount = scoresSnapshot.items.count
+            scoresSnapshot = ScoresSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
+            JSONFileStore.save(scoresSnapshot, fileName: "scores_cache.json")
+            if oldCount > 0 && items.count > oldCount {
+                LocalNotifier.sendImmediate(title: "发现新成绩", body: "教务系统新增 \(items.count - oldCount) 门成绩记录")
+            }
+            showToast("已更新 \(items.count) 条成绩")
+        case .exams:
+            let items = try await client.fetchExams()
+            try requireCurrentURPSession(account: account, client: client)
+            examsSnapshot = ExamsSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
+            JSONFileStore.save(examsSnapshot, fileName: "exams_cache.json")
+            showToast("已更新 \(items.count) 条考试安排")
+        }
         syncURPBaseURLIfNeeded(from: client)
-        examsSnapshot = ExamsSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
-        JSONFileStore.save(examsSnapshot, fileName: "exams_cache.json")
-        showToast("已更新 \(items.count) 条考试安排")
+    }
+
+    func finishURPVerification(_ request: URPVerificationRequest, enteredPassword: String?) throws {
+        try requireCurrentURPSession(account: request.account, client: request.client)
+        guard urpVerification?.id == request.id else { throw CancellationError() }
+        if let enteredPassword, settings.rememberPassword {
+            KeychainStore.save(enteredPassword, forKey: "urp_password")
+        }
+        syncURPBaseURLIfNeeded(from: request.client)
+        urpVerification = nil
+        Task { await drainURPSyncs() }
+    }
+
+    func cancelURPVerification() {
+        guard urpVerification != nil else { return }
+        urpVerification = nil
+        pendingURPSyncs.removeAll()
     }
 
     func logoutURP() {
-        scheduleSyncTask?.cancel()
+        urpSyncTask?.cancel()
+        cancelURPVerification()
+        pendingURPSyncs.removeAll()
         urpClient.jar.clear()
         KeychainStore.delete(forKey: "urp_password")
         settings.account = ""

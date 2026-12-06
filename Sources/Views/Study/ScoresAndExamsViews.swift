@@ -6,7 +6,7 @@ struct ScoresSubView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var selectedTerm: String = "全部"
     @State private var searchText: String = ""
-    @State private var isLoading = false
+    private var isLoading: Bool { app.activeURPSync == .scores }
 
     private var allTerms: [String] {
         let terms = Array(Set(app.scoresSnapshot.items.map(\.term).filter { !$0.isEmpty })).sorted(by: >)
@@ -72,12 +72,7 @@ struct ScoresSubView: View {
                     Spacer()
 
                     Button {
-                        Task {
-                            isLoading = true
-                            defer { isLoading = false }
-                            do { try await app.syncScoresFromURP() }
-                            catch { app.showToast(error.localizedDescription) }
-                        }
+                        Task { await app.syncFromURP(.scores) }
                     } label: {
                         Label(isLoading ? "同步中..." : "刷新成绩", systemImage: "arrow.clockwise")
                             .font(.caption.weight(.semibold))
@@ -133,10 +128,7 @@ struct ScoresSubView: View {
             .padding(16)
         }
         .refreshable {
-            isLoading = true
-            defer { isLoading = false }
-            do { try await app.syncScoresFromURP() }
-            catch { app.showToast(error.localizedDescription) }
+            await app.syncFromURP(.scores)
         }
     }
 }
@@ -164,7 +156,7 @@ private struct MetricBox: View {
 
 struct ExamsSubView: View {
     @EnvironmentObject private var app: AppState
-    @State private var isLoading = false
+    private var isLoading: Bool { app.activeURPSync == .exams }
 
     var body: some View {
         ScrollView {
@@ -175,12 +167,7 @@ struct ExamsSubView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button {
-                        Task {
-                            isLoading = true
-                            defer { isLoading = false }
-                            do { try await app.syncExamsFromURP() }
-                            catch { app.showToast(error.localizedDescription) }
-                        }
+                        Task { await app.syncFromURP(.exams) }
                     } label: {
                         Label(isLoading ? "同步中..." : "刷新考试安排", systemImage: "arrow.clockwise")
                             .font(.caption.weight(.semibold))
@@ -227,10 +214,7 @@ struct ExamsSubView: View {
             .padding(16)
         }
         .refreshable {
-            isLoading = true
-            defer { isLoading = false }
-            do { try await app.syncExamsFromURP() }
-            catch { app.showToast(error.localizedDescription) }
+            await app.syncFromURP(.exams)
         }
     }
 }

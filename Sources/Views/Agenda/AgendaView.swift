@@ -8,6 +8,7 @@ struct AgendaView: View {
     @State private var selectedCourse: CourseBlock? = nil
     @State private var daySegment: Int = 0 // 0 = 今日, 1 = 明日
     @State private var now: Date = Date()
+    @State private var editingCampusTools = false
 
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -63,7 +64,7 @@ struct AgendaView: View {
                 .padding(.bottom, 20)
             }
             .refreshable {
-                await app.syncScheduleFromURP()
+                await app.syncFromURP(.schedule)
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("日程")
@@ -80,7 +81,7 @@ struct AgendaView: View {
 
                     Button {
                         HapticFeedback.light()
-                        Task { await app.syncScheduleFromURP() }
+                        Task { await app.syncFromURP(.schedule) }
                     } label: {
                         if app.isSyncingURP {
                             ProgressView()
@@ -95,6 +96,9 @@ struct AgendaView: View {
             .onReceive(timer) { now = $0 }
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course, week: targetWeek)
+            }
+            .sheet(isPresented: $editingCampusTools) {
+                NavigationStack { CampusToolsEditor(presentedAsSheet: true) }
             }
             .withAppRouteDestinations()
         }
@@ -252,6 +256,8 @@ struct AgendaView: View {
                     .font(.title3.bold())
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button("编辑") { editingCampusTools = true }
+                    .font(.subheadline)
                 Button("全部工具") {
                     HapticFeedback.light()
                     app.showToolsSheet = true
@@ -259,47 +265,65 @@ struct AgendaView: View {
                 .font(.subheadline)
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
-                campusTool(
-                    route: .power, title: "宿舍电费",
-                    detail: app.powerState.battery.isEmpty ? "照明与空调" : "\(app.powerState.battery) 度",
-                    icon: "bolt"
-                )
-                campusTool(route: .seat, title: "图书馆", detail: "座位预约", icon: "chair.lounge")
-                let unread = app.chaoxingData.notices.filter(\.unread).count
-                campusTool(
-                    route: .chaoxing, title: "学习通",
-                    detail: app.chaoxingData.loggedIn ? "\(unread) 条未读通知" : "登录同步",
-                    icon: "bell"
-                )
-                campusTool(
-                    route: .friends(focusId: nil), title: "好友课表",
-                    detail: "\(app.friends.count) 位好友", icon: "person.2"
-                )
+            if app.settings.resolvedCampusTools.isEmpty {
+                Button {
+                    editingCampusTools = true
+                } label: {
+                    Label("添加校园工具", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .cdsCard(style: app.settings.styleMode)
+                }
+                .buttonStyle(.plain)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
+                    ForEach(app.settings.resolvedCampusTools) { item in
+                        campusTool(item)
+                    }
+                }
             }
         }
         .padding(.horizontal, 16)
     }
 
-    private func campusTool(route: AppRoute, title: String, detail: String, icon: String) -> some View {
-        NavigationLink(value: route) {
+    private func campusTool(_ item: QuickAppID) -> some View {
+        let content: (title: String, detail: String?, icon: String)
+        switch item {
+        case .power:
+            content = ("宿舍电费", app.powerState.battery.isEmpty ? "照明与空调" : "\(app.powerState.battery) 度", "bolt")
+        case .seat:
+            content = ("图书馆", "座位预约", "chair.lounge")
+        case .notices:
+            let unread = app.chaoxingData.notices.filter(\.unread).count
+            content = ("学习通", app.chaoxingData.loggedIn ? "\(unread) 条未读通知" : "登录同步", "bell")
+        case .friends:
+            content = (item.label, "\(app.friends.count) 位好友", "person.2")
+        default:
+            content = (item.label, nil, item.systemImage)
+        }
+
+        return Button {
+            HapticFeedback.light()
+            app.triggerQuickApp(item.rawValue)
+        } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Image(systemName: icon)
+                    Image(systemName: content.icon)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(route.iconAccent.ink(scheme))
+                        .foregroundStyle(item.iconAccent.ink(scheme))
                         .frame(width: 34, height: 34)
-                        .background(route.iconAccent.wash(scheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(item.iconAccent.wash(scheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
                 .accessibilityHidden(true)
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(content.title).font(.headline).foregroundStyle(.primary)
+                if let detail = content.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
             .multilineTextAlignment(.leading)
             .cdsCard(style: app.settings.styleMode)
         }

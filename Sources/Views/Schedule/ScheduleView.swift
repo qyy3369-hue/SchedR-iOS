@@ -6,6 +6,8 @@ struct ScheduleView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var selectedCourse: CourseBlock? = nil
+    @State private var selectedBlock: TimetableBlock?
+    @State private var selectedBlockCourse: CourseBlock?
     @State private var showAddCustom = false
     @State private var showTermSettings = false
     @State private var showChanges = false
@@ -61,6 +63,13 @@ struct ScheduleView: View {
                     timetableGrid
                         .padding(.bottom, 24)
                 }
+                .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { drag in
+                    let dx = drag.translation.width
+                    guard abs(dx) >= 64, abs(dx) > abs(drag.translation.height) * 1.4 else { return }
+                    selectWeek(app.selectedWeek + (dx < 0 ? 1 : -1))
+                })
+                .accessibilityAction(named: Text("上一周")) { selectWeek(app.selectedWeek - 1) }
+                .accessibilityAction(named: Text("下一周")) { selectWeek(app.selectedWeek + 1) }
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("第 \(app.selectedWeek) 周")
@@ -68,8 +77,7 @@ struct ScheduleView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        HapticFeedback.selection()
-                        app.selectedWeek = app.currentWeek
+                        selectWeek(app.currentWeek)
                     } label: {
                         Image(systemName: "calendar.badge.clock")
                             .foregroundStyle(IconAccent.blue.ink(scheme))
@@ -87,7 +95,7 @@ struct ScheduleView: View {
                     }
                     Menu {
                         Button {
-                            Task { await app.syncScheduleFromURP() }
+                            Task { await app.syncFromURP(.schedule) }
                         } label: { Label("从天工大教务同步课表", systemImage: "arrow.clockwise") }
                         .disabled(app.isSyncingURP)
 
@@ -112,6 +120,38 @@ struct ScheduleView: View {
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course, week: app.selectedWeek)
             }
+            .sheet(item: $selectedBlock) { block in
+                NavigationStack {
+                    List {
+                        ForEach(Array(block.slots.enumerated()), id: \.offset) { _, slot in
+                            Button {
+                                selectedBlockCourse = slot.course
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(slot.course.name).foregroundStyle(.primary)
+                                        Text(courseSummary(slot))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("同一时段的课程")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { selectedBlock = nil }
+                        }
+                    }
+                }
+                .sheet(item: $selectedBlockCourse) { course in
+                    CourseDetailSheet(course: course, week: app.selectedWeek)
+                }
+            }
             .sheet(isPresented: $showAddCustom) {
                 AddCustomCourseSheet()
             }
@@ -127,6 +167,20 @@ struct ScheduleView: View {
 
     // MARK: - Week Picker Bar
 
+    private func selectWeek(_ week: Int) {
+        let next = min(max(1, app.settings.termWeeks), max(1, week))
+        guard next != app.selectedWeek else { return }
+        HapticFeedback.selection()
+        app.selectedWeek = next
+    }
+
+    private func courseSummary(_ slot: ScheduleSlot) -> String {
+        let course = slot.course
+        let status = slot.suspended ? "停课" : (slot.occurs(in: app.selectedWeek) ? "本周" : "非本周")
+        return [status, "第 \(course.startPeriod)–\(course.endPeriod) 节", course.place]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private var weekHeaderBar: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -135,14 +189,7 @@ struct ScheduleView: View {
                         let isSel = (w == app.selectedWeek)
                         let isNow = (w == app.currentWeek)
                         Button {
-                            HapticFeedback.selection()
-                            if app.settings.reduceMotion {
-                                app.selectedWeek = w
-                            } else {
-                                withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                                    app.selectedWeek = w
-                                }
-                            }
+                            selectWeek(w)
                         } label: {
                             HStack(spacing: 4) {
                                 Text("第\(w)周")
@@ -177,6 +224,11 @@ struct ScheduleView: View {
             }
             .onAppear {
                 proxy.scrollTo(app.selectedWeek, anchor: .center)
+            }
+            .onChange(of: app.selectedWeek) { week in
+                withAnimation(app.settings.reduceMotion ? nil : .easeOut(duration: 0.23)) {
+                    proxy.scrollTo(week, anchor: .center)
+                }
             }
         }
     }
@@ -277,63 +329,53 @@ struct ScheduleView: View {
                     }
                 }
 
-                // Course blocks
-                ForEach(weekSlots) { slot in
-                    if slot.course.dayOfWeek <= dayCount && !slot.movedAway {
-                        let inCurrentWeek = slot.course.weeks.isEmpty || slot.course.weeks.contains(app.selectedWeek)
-                        let startIdx = max(0, slot.course.startPeriod - 1)
-                        let span = max(1, slot.course.endPeriod - slot.course.startPeriod + 1)
-                        let x = timeColWidth + CGFloat(slot.course.dayOfWeek - 1) * colWidth + 2
-                        let y = CGFloat(startIdx) * rowHeight + 2
-                        let w = colWidth - 4
-                        let h = CGFloat(span) * rowHeight - 4
-                        let palette = CDSColors.coursePalette(scheme)
-                        let isActive = inCurrentWeek && !slot.suspended
-
-                        Button {
-                            HapticFeedback.light()
-                            selectedCourse = slot.course
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2.5) {
-                                Text(slot.course.name)
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .lineLimit(span >= 2 ? 3 : 2)
-                                    .multilineTextAlignment(.leading)
-                                if !slot.course.place.isEmpty {
-                                    Text("@\(slot.course.place)")
-                                        .font(.system(size: 9, weight: .medium))
-                                        .lineLimit(2)
-                                        .opacity(0.86)
-                                }
-                                if !inCurrentWeek {
-                                    Text("非本周")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .opacity(0.75)
-                                } else if slot.suspended {
-                                    Text("停课")
-                                        .font(.system(size: 8, weight: .bold))
-                                }
-                            }
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 5)
-                            .frame(width: w, height: h, alignment: .topLeading)
-                            .foregroundStyle(isActive ? palette.fg : Color.secondary)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(isActive ? palette.bg : Color.secondary.opacity(0.11))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(isActive ? palette.border : Color.secondary.opacity(0.22), lineWidth: 0.6)
-                            )
-                            .opacity(isActive ? 1.0 : 0.48)
-                        }
-                        .buttonStyle(ScalePressButtonStyle(scale: 0.96))
-                        .position(x: x + w / 2, y: y + h / 2)
-                    }
+                ForEach(TimetableBlock.layout(weekSlots, week: app.selectedWeek, days: dayCount, periods: periods.count)) { block in
+                    let width = colWidth - 4
+                    let height = CGFloat(block.end - block.start + 1) * rowHeight - 4
+                    let x = timeColWidth + CGFloat(block.day - 1) * colWidth + 2
+                    let y = CGFloat(block.start - 1) * rowHeight + 2
+                    courseBlock(block, width: width, height: height)
+                        .position(x: x + width / 2, y: y + height / 2)
                 }
             }
         }
         .frame(height: totalHeight)
+    }
+
+    @ViewBuilder
+    private func courseBlock(_ block: TimetableBlock, width: CGFloat, height: CGFloat) -> some View {
+        if let first = block.slots.first {
+            let occurs = first.occurs(in: app.selectedWeek)
+            let active = occurs && !first.suspended
+            let overlaps = block.slots.count > 1
+            let palette = CDSColors.coursePalette(scheme)
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            Button {
+                HapticFeedback.light()
+                if overlaps { selectedBlock = block } else { selectedCourse = first.course }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(first.course.name)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .lineLimit(block.end > block.start ? 3 : 2)
+                    if overlaps {
+                        Text("另 \(block.slots.count - 1) 门")
+                            .foregroundStyle(active ? IconAccent.blue.ink(scheme) : .secondary)
+                    } else if !first.course.place.isEmpty {
+                        Text("@\(first.course.place)").lineLimit(block.end > block.start ? 2 : 1)
+                    }
+                    if !active { Text(first.suspended ? "停课" : "非本周") }
+                }
+                .font(.system(size: 9, weight: .medium))
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(active ? palette.fg : Color.secondary)
+                .padding(5)
+                .frame(width: width, height: height, alignment: .topLeading)
+                .background(active ? palette.bg : Color.secondary.opacity(0.08), in: shape)
+                .clipShape(shape)
+                .overlay(shape.stroke(palette.border, lineWidth: 0.6))
+            }
+            .buttonStyle(ScalePressButtonStyle(scale: 0.96))
+        }
     }
 }

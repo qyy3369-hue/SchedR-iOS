@@ -126,6 +126,48 @@ struct ScheduleSlot: Identifiable, Hashable {
     var movedToText: String = ""
 
     var id: String { "\(course.id)|\(suspended)|\(movedAway)" }
+
+    func occurs(in week: Int) -> Bool {
+        course.weeks.isEmpty || course.weeks.contains(week)
+    }
+}
+
+struct TimetableBlock: Identifiable {
+    let day: Int
+    let start: Int
+    private(set) var end: Int
+    private(set) var slots: [ScheduleSlot]
+
+    var id: String { "\(day)-\(start)" }
+
+    static func layout(_ slots: [ScheduleSlot], week: Int, days: Int, periods: Int) -> [Self] {
+        guard days > 0, periods > 0 else { return [] }
+        let visible = slots.filter {
+            !$0.movedAway && (1...days).contains($0.course.dayOfWeek)
+                && (1...periods).contains($0.course.startPeriod)
+        }.sorted { ($0.course.dayOfWeek, $0.course.startPeriod) < ($1.course.dayOfWeek, $1.course.startPeriod) }
+
+        var blocks: [Self] = []
+        for slot in visible {
+            let course = slot.course
+            let lastPeriod = min(periods, max(course.startPeriod, course.endPeriod))
+            if let last = blocks.last, last.day == course.dayOfWeek, course.startPeriod <= last.end {
+                blocks[blocks.count - 1].end = max(last.end, lastPeriod)
+                blocks[blocks.count - 1].slots.append(slot)
+            } else {
+                blocks.append(Self(day: course.dayOfWeek, start: course.startPeriod, end: lastPeriod, slots: [slot]))
+            }
+        }
+
+        for index in blocks.indices {
+            blocks[index].slots.sort { lhs, rhs in
+                let lhsRank = lhs.occurs(in: week) ? (lhs.suspended ? 1 : 0) : 2
+                let rhsRank = rhs.occurs(in: week) ? (rhs.suspended ? 1 : 0) : 2
+                return (lhsRank, lhs.course.startPeriod, lhs.course.name) < (rhsRank, rhs.course.startPeriod, rhs.course.name)
+            }
+        }
+        return blocks
+    }
 }
 
 struct CourseChange: Codable, Hashable, Identifiable {

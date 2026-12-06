@@ -93,6 +93,14 @@ struct AppSettings: Codable, Hashable {
     var bottomBar: BottomBarConfig = BottomBarConfig()
     var quickApps: [String] = QuickAppID.defaults
     var sheetTools: [String] = QuickAppID.defaults
+    var campusTools: [String]?
+
+    var resolvedCampusTools: [QuickAppID] {
+        let defaults: [QuickAppID] = [.power, .seat, .notices, .friends]
+        guard let campusTools else { return defaults }
+        var seen = Set<QuickAppID>()
+        return campusTools.compactMap(QuickAppID.init(rawValue:)).filter { seen.insert($0).inserted }
+    }
 
     // Backup & Update
     var autoBackupEnabled: Bool = true

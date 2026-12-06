@@ -45,6 +45,12 @@ private struct RootContainerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(item: Binding(
+            get: { app.urpVerification },
+            set: { if $0 == nil { app.cancelURPVerification() } }
+        )) { request in
+            URPVerificationSheet(request: request)
+        }
         .overlay(alignment: .top) {
             if let msg = app.toastMessage {
                 Text(msg)

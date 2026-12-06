@@ -54,6 +54,9 @@ struct QuickAppsSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                NavigationLink("编辑首页校园工具") { CampusToolsEditor() }
+            }
             Section("首页快捷胶囊（最多 8 个）") {
                 ForEach(QuickAppID.allCases) { item in
                     let on = app.settings.quickApps.contains(item.rawValue)
@@ -98,6 +101,77 @@ struct QuickAppsSettingsView: View {
         }
         .navigationTitle("快捷工具配置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct CampusToolsEditor: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    var presentedAsSheet = false
+
+    var body: some View {
+        let selected = app.settings.resolvedCampusTools
+        Form {
+            Section {
+                if selected.isEmpty {
+                    Text("还没有添加工具").foregroundStyle(.secondary)
+                }
+                ForEach(selected) { item in
+                    row(item)
+                }
+                .onDelete { offsets in
+                    var items = selected
+                    items.remove(atOffsets: offsets)
+                    save(items)
+                }
+                .onMove { from, to in
+                    var items = selected
+                    items.move(fromOffsets: from, toOffset: to)
+                    save(items)
+                }
+            } header: {
+                Text("显示在首页")
+            } footer: {
+                Text("点「编辑」拖动排序或删除，也可以向左滑动删除。")
+            }
+
+            Section("可添加的工具") {
+                ForEach(QuickAppID.allCases.filter { !selected.contains($0) }) { item in
+                    Button {
+                        save(selected + [item])
+                    } label: {
+                        HStack {
+                            row(item)
+                            Spacer()
+                            Image(systemName: "plus.circle").accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel("添加\(item.label)")
+                }
+            }
+        }
+        .navigationTitle("编辑校园工具")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if presentedAsSheet {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+            ToolbarItem(placement: .primaryAction) { EditButton() }
+        }
+    }
+
+    private func row(_ item: QuickAppID) -> some View {
+        Label {
+            Text(item.label).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: item.systemImage).foregroundStyle(item.iconAccent.ink(scheme))
+        }
+    }
+
+    private func save(_ items: [QuickAppID]) {
+        app.settings.campusTools = items.map(\.rawValue)
+        app.saveSettings()
     }
 }
 
