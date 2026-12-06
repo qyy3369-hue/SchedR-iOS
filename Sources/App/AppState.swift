@@ -1,0 +1,337 @@
+import Foundation
+import SwiftUI
+
+enum AppOverlay: Identifiable, Hashable {
+    case power
+    case seat
+    case friends(focusId: String?)
+    case chaoxing
+    case homework
+
+    var id: String {
+        switch self {
+        case .power: return "power"
+        case .seat: return "seat"
+        case .friends(let f): return "friends-\(f ?? "")"
+        case .chaoxing: return "chaoxing"
+        case .homework: return "homework"
+        }
+    }
+}
+
+@MainActor
+final class AppState: ObservableObject {
+    // Core persistent state
+    @Published var settings: AppSettings
+    @Published var schedule: CachedSchedule?
+    @Published var adjustments: [CourseAdjustment]
+    @Published var changes: [CourseChange]
+    @Published var courseNotes: [CourseNote]
+    @Published var studyNotes: [StudyNote]
+    @Published var scoresSnapshot: ScoresSnapshot
+    @Published var examsSnapshot: ExamsSnapshot
+    @Published var holidays: [HolidayDay]
+    @Published var weather: WeatherNow?
+    @Published var friends: [FriendRecord]
+    @Published var powerState: PowerAccountState
+    @Published var lightPowerHistory: [PowerHistoryPoint]
+    @Published var airPowerHistory: [PowerHistoryPoint]
+    @Published var chaoxingData: ChaoxingLocalData
+    @Published var ujingData: UJingLocalData
+    @Published var kaoyanProfile: KaoyanProfile
+    @Published var kaoyanPlan: KaoyanPlanState
+
+    // Navigation & transient UI state
+    @Published var selectedTab: TabItemID = .schedule
+    @Published var studySubTab: Int = 0 // 0=成绩 1=考试 2=四六级 3=考研 4=洞察
+    @Published var activeOverlay: AppOverlay? = nil
+    @Published var showToolsSheet: Bool = false
+    @Published var selectedWeek: Int = 1
+    @Published var isSyncingURP: Bool = false
+    @Published var toastMessage: String? = nil
+    @Published var pendingUpdate: UpdateInfo? = nil
+
+    var urpClient: URPClient {
+        URPClient(baseURL: settings.baseUrl)
+    }
+
+    var isLoggedIn: Bool {
+        !settings.account.isEmpty && (schedule != nil || !KeychainStore.load(forKey: "urp_password").isEmpty)
+    }
+
+    var currentTerm: TermSpec {
+        if let s = schedule { return TermSpec(xnm: s.xnm, term: s.term) }
+        return TermCalculator.autoTerm()
+    }
+
+    var currentWeek: Int {
+        let t = currentTerm
+        let start = settings.effectiveTermStart(xnm: t.xnm, term: t.term)
+        return max(1, min(settings.termWeeks, TermCalculator.weekOf(termStart: start)))
+    }
+
+    init() {
+        let loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        let loadedSchedule = JSONFileStore.loadOptional(CachedSchedule.self, fileName: "schedule_cache.json")
+        self.settings = loadedSettings
+        self.schedule = loadedSchedule
+        self.adjustments = JSONFileStore.load([CourseAdjustment].self, fileName: "course_adjustments.json", defaultValue: [])
+        self.changes = JSONFileStore.load([CourseChange].self, fileName: "course_changes.json", defaultValue: [])
+        self.courseNotes = JSONFileStore.load([CourseNote].self, fileName: "course_notes.json", defaultValue: [])
+        self.studyNotes = JSONFileStore.load([StudyNote].self, fileName: "study_notes.json", defaultValue: [])
+        self.scoresSnapshot = JSONFileStore.load(ScoresSnapshot.self, fileName: "scores_cache.json", defaultValue: ScoresSnapshot())
+        self.examsSnapshot = JSONFileStore.load(ExamsSnapshot.self, fileName: "exams_cache.json", defaultValue: ExamsSnapshot())
+        let yr = Calendar(identifier: .gregorian).component(.year, from: Date())
+        self.holidays = JSONFileStore.load([HolidayDay].self, fileName: "holidays_\(yr).json", defaultValue: [])
+        self.friends = JSONFileStore.load([FriendRecord].self, fileName: "friends.json", defaultValue: [])
+        self.powerState = JSONFileStore.load(PowerAccountState.self, fileName: "power.json", defaultValue: PowerAccountState())
+        self.lightPowerHistory = PowerHistoryStore.load(series: "light")
+        self.airPowerHistory = PowerHistoryStore.load(series: "air")
+        self.chaoxingData = JSONFileStore.load(ChaoxingLocalData.self, fileName: "chaoxing.json", defaultValue: ChaoxingLocalData())
+        self.ujingData = JSONFileStore.load(UJingLocalData.self, fileName: "ujing.json", defaultValue: UJingLocalData())
+        self.kaoyanProfile = JSONFileStore.load(KaoyanProfile.self, fileName: "kaoyan_profile.json", defaultValue: KaoyanProfile())
+        var plan = JSONFileStore.load(KaoyanPlanState.self, fileName: "kaoyan_plan.json", defaultValue: KaoyanPlanState())
+        if plan.tasks.isEmpty { plan = KaoyanRepository.defaultKaoyanPlan() }
+        self.kaoyanPlan = plan
+
+        self.selectedTab = loadedSettings.bottomBar.visible.first ?? .schedule
+        let term = loadedSchedule.map { TermSpec(xnm: $0.xnm, term: $0.term) } ?? TermCalculator.autoTerm()
+        let start = loadedSettings.effectiveTermStart(xnm: term.xnm, term: term.term)
+        self.selectedWeek = max(1, min(loadedSettings.termWeeks, TermCalculator.weekOf(termStart: start)))
+    }
+
+    // MARK: - Persistence Helpers
+
+    func saveSettings() {
+        JSONFileStore.save(settings, fileName: "settings.json")
+        resyncNotifications()
+    }
+
+    func saveSchedule(_ newSchedule: CachedSchedule) {
+        if let old = schedule {
+            let diff = ScheduleDiff.computeChanges(old: old.courses, new: newSchedule.courses)
+            if !diff.isEmpty {
+                changes = diff + changes
+                if changes.count > 100 { changes = Array(changes.prefix(100)) }
+                JSONFileStore.save(changes, fileName: "course_changes.json")
+            }
+        }
+        // Align periods if schedule has > existing periods
+        let maxP = newSchedule.courses.map(\.endPeriod).max() ?? 10
+        if settings.periodsFollowSync && maxP > settings.periodTimes.count {
+            var list = settings.resolvedPeriodTimes()
+            while list.count < maxP {
+                let prev = list.last ?? PeriodTime(period: list.count, startHour: 20, startMinute: 0, endHour: 20, endMinute: 40)
+                let nextStart = prev.endMinutes + 5
+                let nextEnd = nextStart + 40
+                list.append(PeriodTime(
+                    period: list.count + 1,
+                    startHour: (nextStart / 60) % 24,
+                    startMinute: nextStart % 60,
+                    endHour: (nextEnd / 60) % 24,
+                    endMinute: nextEnd % 60
+                ))
+            }
+            settings.periodTimes = list
+        }
+        self.schedule = newSchedule
+        settings.lastXnm = newSchedule.xnm
+        settings.lastTerm = newSchedule.term
+        settings.lastSyncAt = newSchedule.fetchedAt
+        JSONFileStore.save(newSchedule, fileName: "schedule_cache.json")
+        saveSettings()
+    }
+
+    func saveAdjustments() {
+        JSONFileStore.save(adjustments, fileName: "course_adjustments.json")
+        resyncNotifications()
+    }
+
+    func saveCourseNotes() {
+        JSONFileStore.save(courseNotes, fileName: "course_notes.json")
+        resyncNotifications()
+    }
+
+    func saveStudyNotes() {
+        JSONFileStore.save(studyNotes, fileName: "study_notes.json")
+    }
+
+    func saveFriends() {
+        JSONFileStore.save(friends, fileName: "friends.json")
+    }
+
+    func savePower() {
+        JSONFileStore.save(powerState, fileName: "power.json")
+        lightPowerHistory = PowerHistoryStore.load(series: "light")
+        airPowerHistory = PowerHistoryStore.load(series: "air")
+    }
+
+    func saveChaoxing() {
+        JSONFileStore.save(chaoxingData, fileName: "chaoxing.json")
+    }
+
+    func saveUJing() {
+        JSONFileStore.save(ujingData, fileName: "ujing.json")
+    }
+
+    func saveKaoyan() {
+        JSONFileStore.save(kaoyanProfile, fileName: "kaoyan_profile.json")
+        JSONFileStore.save(kaoyanPlan, fileName: "kaoyan_plan.json")
+    }
+
+    func reloadAllFromDisk() {
+        self.settings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
+        self.schedule = JSONFileStore.loadOptional(CachedSchedule.self, fileName: "schedule_cache.json")
+        self.adjustments = JSONFileStore.load([CourseAdjustment].self, fileName: "course_adjustments.json", defaultValue: [])
+        self.changes = JSONFileStore.load([CourseChange].self, fileName: "course_changes.json", defaultValue: [])
+        self.courseNotes = JSONFileStore.load([CourseNote].self, fileName: "course_notes.json", defaultValue: [])
+        self.studyNotes = JSONFileStore.load([StudyNote].self, fileName: "study_notes.json", defaultValue: [])
+        self.scoresSnapshot = JSONFileStore.load(ScoresSnapshot.self, fileName: "scores_cache.json", defaultValue: ScoresSnapshot())
+        self.examsSnapshot = JSONFileStore.load(ExamsSnapshot.self, fileName: "exams_cache.json", defaultValue: ExamsSnapshot())
+        self.friends = JSONFileStore.load([FriendRecord].self, fileName: "friends.json", defaultValue: [])
+        self.powerState = JSONFileStore.load(PowerAccountState.self, fileName: "power.json", defaultValue: PowerAccountState())
+        self.lightPowerHistory = PowerHistoryStore.load(series: "light")
+        self.airPowerHistory = PowerHistoryStore.load(series: "air")
+        self.chaoxingData = JSONFileStore.load(ChaoxingLocalData.self, fileName: "chaoxing.json", defaultValue: ChaoxingLocalData())
+        self.ujingData = JSONFileStore.load(UJingLocalData.self, fileName: "ujing.json", defaultValue: UJingLocalData())
+        self.kaoyanProfile = JSONFileStore.load(KaoyanProfile.self, fileName: "kaoyan_profile.json", defaultValue: KaoyanProfile())
+        self.kaoyanPlan = JSONFileStore.load(KaoyanPlanState.self, fileName: "kaoyan_plan.json", defaultValue: KaoyanRepository.defaultKaoyanPlan())
+    }
+
+    func resyncNotifications() {
+        LocalNotifier.syncAll(settings: settings, schedule: schedule, adjustments: adjustments, notes: courseNotes)
+    }
+
+    func showToast(_ message: String) {
+        toastMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            if self?.toastMessage == message {
+                self?.toastMessage = nil
+            }
+        }
+    }
+
+    // MARK: - Bootstrap & Background Refresh
+
+    func onAppLaunch() async {
+        selectedWeek = currentWeek
+        resyncNotifications()
+
+        // Weather
+        async let w = WeatherService.fetchWeather(settings: settings)
+        // Holidays for current year
+        let yr = Calendar(identifier: .gregorian).component(.year, from: Date())
+        async let h = HolidayService.fetchYear(yr)
+
+        self.weather = await w
+        let fetchedHols = await h
+        if !fetchedHols.isEmpty { self.holidays = fetchedHols }
+
+        // Daily auto-backup
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        if settings.autoBackupEnabled && (nowMs - settings.lastAutoBackupAt) > 24 * 3600 * 1000 {
+            if BackupManager.createBackup(includeAccounts: true, auto: true) != nil {
+                settings.lastAutoBackupAt = nowMs
+                saveSettings()
+            }
+        }
+
+        // Update check (12h cooldown)
+        if (nowMs - settings.lastUpdateCheckAt) > 12 * 3600 * 1000 {
+            settings.lastUpdateCheckAt = nowMs
+            saveSettings()
+            if let info = await UpdateChecker.check(customURL: settings.updateManifestUrl),
+               info.newer, info.version != settings.skippedUpdateVersion {
+                self.pendingUpdate = info
+            }
+        }
+    }
+
+    // MARK: - URP Sync Actions
+
+    func ensureURPSession() async throws {
+        let client = urpClient
+        if await client.isSessionAlive() { return }
+        let pw = KeychainStore.load(forKey: "urp_password")
+        guard !settings.account.isEmpty, !pw.isEmpty, settings.ocrEnabled else {
+            throw URPError.needLogin
+        }
+        try await client.loginAuto(
+            account: settings.account,
+            password: pw,
+            ocrBase: settings.ocrBaseUrl,
+            ocrToken: settings.ocrToken
+        )
+    }
+
+    func syncScheduleFromURP() async throws {
+        isSyncingURP = true
+        defer { isSyncingURP = false }
+        try await ensureURPSession()
+        let fetched = try await urpClient.fetchSchedule(account: settings.account)
+        saveSchedule(fetched)
+        showToast("课表已同步，共 \(fetched.courses.count) 条排课")
+    }
+
+    func syncScoresFromURP() async throws {
+        try await ensureURPSession()
+        let items = try await urpClient.fetchScores()
+        let oldCount = scoresSnapshot.items.count
+        scoresSnapshot = ScoresSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
+        JSONFileStore.save(scoresSnapshot, fileName: "scores_cache.json")
+        if oldCount > 0 && items.count > oldCount {
+            LocalNotifier.sendImmediate(title: "发现新成绩", body: "教务系统新增 \(items.count - oldCount) 门成绩记录")
+        }
+        showToast("已更新 \(items.count) 条成绩")
+    }
+
+    func syncExamsFromURP() async throws {
+        try await ensureURPSession()
+        let items = try await urpClient.fetchExams()
+        examsSnapshot = ExamsSnapshot(items: items, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
+        JSONFileStore.save(examsSnapshot, fileName: "exams_cache.json")
+        showToast("已更新 \(items.count) 条考试安排")
+    }
+
+    func logoutURP() {
+        urpClient.jar.clear()
+        KeychainStore.delete(forKey: "urp_password")
+        settings.account = ""
+        settings.guestMode = false
+        schedule = nil
+        JSONFileStore.delete(fileName: "schedule_cache.json")
+        saveSettings()
+    }
+
+    // MARK: - Quick Action Dispatcher
+
+    func triggerQuickApp(_ id: String) {
+        showToolsSheet = false
+        if id.hasPrefix("friend:") {
+            let fid = String(id.dropFirst("friend:".count))
+            activeOverlay = .friends(focusId: fid)
+            return
+        }
+        guard let appId = QuickAppID(rawValue: id) else { return }
+        switch appId {
+        case .timetable: selectedTab = .course
+        case .grades: studySubTab = 0; selectedTab = .study
+        case .exams: studySubTab = 1; selectedTab = .study
+        case .cet: studySubTab = 2; selectedTab = .study
+        case .kaoyan: studySubTab = 3; selectedTab = .study
+        case .ujing: selectedTab = .ujing
+        case .power: activeOverlay = .power
+        case .seat: activeOverlay = .seat
+        case .friends: activeOverlay = .friends(focusId: nil)
+        case .notices: activeOverlay = .chaoxing
+        case .homework: activeOverlay = .homework
+        case .pddCode: PickupLauncher.open(id: "pinduoduo")
+        case .pddPending: PickupLauncher.open(id: "pinduoduo_pending")
+        case .tbCode: PickupLauncher.open(id: "taobao")
+        case .tbPending: PickupLauncher.open(id: "taobao_pending")
+        case .cainiao: PickupLauncher.open(id: "cainiao")
+        case .jd: PickupLauncher.open(id: "jd")
+        case .xhs: PickupLauncher.open(id: "xhs")
+        }
+    }
+}

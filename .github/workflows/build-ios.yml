@@ -1,0 +1,71 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app (arm64)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SchedR.xcodeproj \
+            -scheme SchedR \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA for SideStore
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/SchedR.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload build/SchedR-iOS.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/SchedR.app
+          cd build
+          zip -r -y SchedR-iOS.ipa Payload
+          ls -lh SchedR-iOS.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SchedR-iOS-IPA
+          path: build/SchedR-iOS.ipa
+          retention-days: 30
+
+      - name: Publish Release (on main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-${{ github.run_number }}
+          name: SchedR iOS Build #${{ github.run_number }}
+          body: |
+            天津工业大学校园助手 SchedR iOS 完整版（未签名 `.ipa`，专供 SideStore / AltStore 侧载重签安装）。
+
+            ### 安装步骤
+            1. 在 iPhone 上下载下方附件 `SchedR-iOS.ipa`
+            2. 打开 **SideStore** → 点击左上角 `+` → 选择 `SchedR-iOS.ipa` 自动重签安装
+          files: build/SchedR-iOS.ipa
+          make_latest: true
