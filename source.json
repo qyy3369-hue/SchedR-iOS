@@ -33,6 +33,15 @@
       },
       "versions": [
         {
+          "version": "1.0.12",
+          "buildVersion": "12",
+          "date": "2026-12-06T08:39:37Z",
+          "localizedDescription": "统一五个标签页的中性色与原生控件样式",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.12/SchedR-iOS.ipa",
+          "size": 2459106,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.11",
           "buildVersion": "11",
           "date": "2026-12-06T08:35:17Z",
