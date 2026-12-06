@@ -1,6 +1,21 @@
 import Foundation
 
 enum TermCalculator {
+    static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
+    }
+
+    static func clockTime(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
+    static func clockTime(_ date: Date) -> String { clockTime(minuteOfDay(date)) }
+
+    static func timeRange(_ interval: DateInterval) -> String {
+        "\(clockTime(interval.start))–\(clockTime(interval.end))"
+    }
+
     static func autoTerm(for date: Date = Date()) -> TermSpec {
         let cal = Calendar(identifier: .gregorian)
         let comps = cal.dateComponents([.year, .month], from: date)
@@ -134,6 +149,7 @@ enum CourseMerge {
 
 enum EffectiveCourses {
     static func allCombined(schedule: CachedSchedule?, settings: AppSettings) -> [CourseBlock] {
+        if let schedule, schedule.usesCalendar == true { return schedule.courses }
         let base = schedule?.courses ?? []
         let custom = settings.customCourses.map { $0.toCourseBlock() }
         let hidden = Set(settings.hiddenCourses)
@@ -155,6 +171,9 @@ enum EffectiveCourses {
         includeNonCurrent: Bool = false
     ) -> [ScheduleSlot] {
         let all = allCombined(schedule: schedule, settings: settings)
+        if schedule?.usesCalendar == true {
+            return all.filter { $0.weeks.contains(week) }.map { ScheduleSlot(course: $0) }
+        }
         let weekAdj = adjustments.filter { $0.week == week }
         let adjByKey = Dictionary(grouping: weekAdj, by: { $0.courseKey })
 

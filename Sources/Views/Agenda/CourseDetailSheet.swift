@@ -32,43 +32,49 @@ struct CourseDetailSheet: View {
             List {
                 Section("课程信息") {
                     LabeledContent("课程名称", value: course.name)
-                    LabeledContent("上课时间", value: "\(TermCalculator.weekdayName(course.dayOfWeek)) 第\(course.startPeriod)-\(course.endPeriod)节")
+                    if let time = course.calendarTime {
+                        LabeledContent("上课时间", value: "\(TermCalculator.weekdayName(course.dayOfWeek)) \(TermCalculator.timeRange(time))")
+                    } else {
+                        LabeledContent("上课时间", value: "\(TermCalculator.weekdayName(course.dayOfWeek)) 第\(course.startPeriod)-\(course.endPeriod)节")
+                    }
                     if !course.place.isEmpty { LabeledContent("教室地点", value: course.place) }
                     if !course.teacher.isEmpty { LabeledContent("任课教师", value: course.teacher) }
                     if !course.campus.isEmpty { LabeledContent("校区", value: course.campus) }
                     LabeledContent("周次", value: course.weeksText.isEmpty ? course.weeks.map(String.init).joined(separator: ",") + "周" : course.weeksText)
                 }
 
-                Section("第 \(week) 周临时调课 / 停课") {
-                    if let adj = currentWeekAdjustment {
-                        HStack {
-                            Text(adj.kind == "suspend" ? "已设置本周停课" : "已调至 \(TermCalculator.weekdayName(adj.targetDayOfWeek)) 第\(adj.targetStartPeriod)-\(adj.targetEndPeriod)节")
-                                .font(.subheadline)
-                            Spacer()
-                            Button("撤销", role: .destructive) {
-                                app.adjustments.removeAll { $0.id == adj.id }
-                                app.saveAdjustments()
-                                app.showToast("已撤销本周调课")
+                if course.calendarTime == nil {
+                    Section("第 \(week) 周临时调课 / 停课") {
+                        if let adj = currentWeekAdjustment {
+                            HStack {
+                                Text(adj.kind == "suspend" ? "已设置本周停课" : "已调至 \(TermCalculator.weekdayName(adj.targetDayOfWeek)) 第\(adj.targetStartPeriod)-\(adj.targetEndPeriod)节")
+                                    .font(.subheadline)
+                                Spacer()
+                                Button("撤销", role: .destructive) {
+                                    app.adjustments.removeAll { $0.id == adj.id }
+                                    app.saveAdjustments()
+                                    app.showToast("已撤销本周调课")
+                                }
                             }
-                        }
-                    } else {
-                        Button {
-                            let adj = CourseAdjustment(courseKey: course.stableKey, courseName: course.name, week: week, kind: "suspend")
-                            app.adjustments.append(adj)
-                            app.saveAdjustments()
-                            app.showToast("已标记第 \(week) 周停课")
-                        } label: {
-                            Label("标记第 \(week) 周停课", systemImage: "pause.circle")
-                        }
+                        } else {
+                            Button {
+                                let adj = CourseAdjustment(courseKey: course.stableKey, courseName: course.name, week: week, kind: "suspend")
+                                app.adjustments.append(adj)
+                                app.saveAdjustments()
+                                app.showToast("已标记第 \(week) 周停课")
+                            } label: {
+                                Label("标记第 \(week) 周停课", systemImage: "pause.circle")
+                            }
 
-                        Button {
-                            moveDay = course.dayOfWeek
-                            moveStart = course.startPeriod
-                            moveEnd = course.endPeriod
-                            movePlace = course.place
-                            showMoveSheet = true
-                        } label: {
-                            Label("调课至其他时间 / 教室", systemImage: "arrow.triangle.2.circlepath")
+                            Button {
+                                moveDay = course.dayOfWeek
+                                moveStart = course.startPeriod
+                                moveEnd = course.endPeriod
+                                movePlace = course.place
+                                showMoveSheet = true
+                            } label: {
+                                Label("调课至其他时间 / 教室", systemImage: "arrow.triangle.2.circlepath")
+                            }
                         }
                     }
                 }
@@ -160,26 +166,28 @@ struct CourseDetailSheet: View {
                         app.saveSettings()
                     }
 
-                    HStack {
-                        TextField("自定义简称（可选）", text: $customAlias)
-                        Button("应用") {
-                            let trimmed = customAlias.trimmingCharacters(in: .whitespaces)
-                            if trimmed.isEmpty {
-                                app.settings.nameOverrides.removeValue(forKey: course.name)
-                            } else {
-                                app.settings.nameOverrides[course.name] = trimmed
+                    if course.calendarTime == nil {
+                        HStack {
+                            TextField("自定义简称（可选）", text: $customAlias)
+                            Button("应用") {
+                                let trimmed = customAlias.trimmingCharacters(in: .whitespaces)
+                                if trimmed.isEmpty {
+                                    app.settings.nameOverrides.removeValue(forKey: course.name)
+                                } else {
+                                    app.settings.nameOverrides[course.name] = trimmed
+                                }
+                                app.saveSettings()
+                                app.showToast("已更新课程显示名")
                             }
-                            app.saveSettings()
-                            app.showToast("已更新课程显示名")
                         }
-                    }
 
-                    Button("在课表中隐藏此排课", role: .destructive) {
-                        if !app.settings.hiddenCourses.contains(course.stableKey) {
-                            app.settings.hiddenCourses.append(course.stableKey)
-                            app.saveSettings()
-                            app.showToast("已隐藏该课程，可在设置中恢复")
-                            dismiss()
+                        Button("在课表中隐藏此排课", role: .destructive) {
+                            if !app.settings.hiddenCourses.contains(course.stableKey) {
+                                app.settings.hiddenCourses.append(course.stableKey)
+                                app.saveSettings()
+                                app.showToast("已隐藏该课程，可在设置中恢复")
+                                dismiss()
+                            }
                         }
                     }
                 }

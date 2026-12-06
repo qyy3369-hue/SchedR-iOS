@@ -12,11 +12,24 @@ struct CourseBlock: Codable, Hashable, Identifiable {
     var weeksText: String = ""
     var className: String = ""
     var isOneOff: Bool = false
+    var calendarTime: DateInterval?
 
-    var id: String { "\(stableKey)|\(weeks.map(String.init).joined(separator: ","))" }
+    var id: String {
+        if let calendarTime { return "\(name)|\(place)|\(calendarTime.start.timeIntervalSince1970)|\(calendarTime.end.timeIntervalSince1970)" }
+        return "\(stableKey)|\(weeks.map(String.init).joined(separator: ","))"
+    }
 
     var stableKey: String {
         "\(name)|\(dayOfWeek)|\(startPeriod)|\(endPeriod)|\(teacher)|\(className)"
+    }
+
+    func timing(on day: Date, periods: [Int: PeriodTime], calendar: Calendar = .current) -> DateInterval? {
+        if let calendarTime { return calendarTime }
+        guard let first = periods[startPeriod], let last = periods[endPeriod],
+              let start = calendar.date(bySettingHour: first.startHour, minute: first.startMinute, second: 0, of: day),
+              let end = calendar.date(bySettingHour: last.endHour, minute: last.endMinute, second: 0, of: day),
+              end >= start else { return nil }
+        return DateInterval(start: start, end: end)
     }
 }
 
@@ -36,6 +49,7 @@ struct CachedSchedule: Codable, Hashable {
     var student: StudentInfo = StudentInfo()
     var courses: [CourseBlock] = []
     var baseUrl: String = "http://jwxs.tiangong.edu.cn"
+    var usesCalendar: Bool? = nil
 }
 
 struct PeriodTime: Codable, Hashable, Identifiable {

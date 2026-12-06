@@ -31,10 +31,10 @@ enum NextClassWidgetSync {
             let slots = EffectiveCourses.forWeek(schedule: schedule, settings: settings, adjustments: adjustments, week: week)
             for slot in slots where !slot.suspended && !slot.movedAway {
                 let course = slot.course
-                guard (1...7).contains(course.dayOfWeek), let period = periods[course.startPeriod],
+                guard (1...7).contains(course.dayOfWeek),
                       let day = calendar.date(byAdding: .day, value: course.dayOfWeek - 1, to: weekStart), day >= today,
-                      let start = calendar.date(bySettingHour: period.startHour, minute: period.startMinute, second: 0, of: day) else { continue }
-                classes.append(WidgetClass(name: course.name, place: course.place, startsAt: start))
+                      let time = course.timing(on: day, periods: periods, calendar: calendar) else { continue }
+                classes.append(WidgetClass(name: course.name, place: course.place, startsAt: time.start))
             }
         }
         return NextClassSnapshot(classes: classes.sorted { ($0.startsAt, $0.name, $0.place) < ($1.startsAt, $1.name, $1.place) })

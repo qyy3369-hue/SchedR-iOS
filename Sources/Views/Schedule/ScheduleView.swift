@@ -43,7 +43,7 @@ struct ScheduleView: View {
 
     private var weekSlots: [ScheduleSlot] {
         EffectiveCourses.forWeek(
-            schedule: app.schedule,
+            schedule: app.timetable,
             settings: app.settings,
             adjustments: app.adjustments,
             week: app.selectedWeek,
@@ -60,9 +60,24 @@ struct ScheduleView: View {
                     .fill(CDSColors.hairline(scheme))
                     .frame(height: 0.5)
                 ScrollView(.vertical, showsIndicators: false) {
-                    timetableGrid
-                        .padding(.bottom, 24)
+                    Group {
+                        if app.usesCourseCalendar {
+                            if let error = app.courseCalendarError {
+                                EmptyStateCard(icon: "calendar.badge.exclamationmark", title: "课程日历暂不可用", subtitle: error)
+                                    .padding(16)
+                            } else if weekSlots.isEmpty {
+                                EmptyStateCard(icon: "calendar.badge.checkmark", title: "本周无课", subtitle: "当前课程日历没有本周的上课安排。")
+                                    .padding(16)
+                            } else {
+                                calendarGrid
+                            }
+                        } else {
+                            timetableGrid
+                        }
+                    }
+                    .padding(.bottom, 24)
                 }
+                .refreshable { await app.refreshTimetable() }
                 .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { drag in
                     let dx = drag.translation.width
                     guard abs(dx) >= 64, abs(dx) > abs(drag.translation.height) * 1.4 else { return }
@@ -85,31 +100,50 @@ struct ScheduleView: View {
                     .accessibilityLabel("回到本周")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        HapticFeedback.light()
-                        showAddCustom = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(CDSColors.brandForeground(scheme))
+                    if !app.usesCourseCalendar {
+                        Button {
+                            HapticFeedback.light()
+                            showAddCustom = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CDSColors.brandForeground(scheme))
+                        }
                     }
                     Menu {
+                        if app.usesCourseCalendar {
+                            Button {
+                                Task { await app.connectCourseCalendar() }
+                            } label: { Label("刷新课程日历", systemImage: "arrow.clockwise") }
+                        } else {
+                            Button {
+                                Task { await app.syncFromURP(.schedule) }
+                            } label: { Label("从天工大教务同步课表", systemImage: "arrow.clockwise") }
+                            .disabled(app.isSyncingURP)
+                        }
                         Button {
-                            Task { await app.syncFromURP(.schedule) }
-                        } label: { Label("从天工大教务同步课表", systemImage: "arrow.clockwise") }
-                        .disabled(app.isSyncingURP)
+                            Task { await app.connectCourseCalendar(choose: app.usesCourseCalendar) }
+                        } label: {
+                            Label(app.usesCourseCalendar ? "更换课程日历" : "连接 iPhone 课程日历", systemImage: "calendar.badge.plus")
+                        }
+                        if app.courseCalendarError == CampusSourceError.calendarPermission.localizedDescription,
+                           let url = URL(string: UIApplication.openSettingsURLString) {
+                            Link("打开日历权限设置", destination: url)
+                        }
 
                         Button { showTermSettings = true } label: { Label("学期起始与节次时间", systemImage: "slider.horizontal.3") }
-                        Button { showChanges = true } label: { Label("课表异动记录 (\(app.changes.count))", systemImage: "clock.arrow.circlepath") }
 
                         Toggle("显示周末", isOn: Binding(
                             get: { app.settings.showWeekend },
                             set: { app.settings.showWeekend = $0; app.saveSettings() }
                         ))
-                        Toggle("显示非本周淡化课程", isOn: Binding(
-                            get: { app.settings.showNonCurrentWeek },
-                            set: { app.settings.showNonCurrentWeek = $0; app.saveSettings() }
-                        ))
+                        if !app.usesCourseCalendar {
+                            Button { showChanges = true } label: { Label("课表异动记录 (\(app.changes.count))", systemImage: "clock.arrow.circlepath") }
+                            Toggle("显示非本周淡化课程", isOn: Binding(
+                                get: { app.settings.showNonCurrentWeek },
+                                set: { app.settings.showNonCurrentWeek = $0; app.saveSettings() }
+                            ))
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .font(.subheadline.weight(.semibold))
@@ -176,6 +210,9 @@ struct ScheduleView: View {
 
     private func courseSummary(_ slot: ScheduleSlot) -> String {
         let course = slot.course
+        if let time = course.calendarTime {
+            return [TermCalculator.timeRange(time), course.place].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         let status = slot.suspended ? "停课" : (slot.occurs(in: app.selectedWeek) ? "本周" : "非本周")
         return [status, "第 \(course.startPeriod)–\(course.endPeriod) 节", course.place]
             .filter { !$0.isEmpty }.joined(separator: " · ")
@@ -292,6 +329,50 @@ struct ScheduleView: View {
     }
 
     // MARK: - Timetable Grid
+
+    private var calendarGrid: some View {
+        let calendar = Calendar.current
+        let slots = weekSlots.compactMap { slot -> ScheduleSlot? in
+            guard let time = slot.course.calendarTime, slot.course.dayOfWeek <= dayCount else { return nil }
+            var slot = slot
+            let start = TermCalculator.minuteOfDay(time.start)
+            let end = calendar.isDate(time.start, inSameDayAs: time.end) ? TermCalculator.minuteOfDay(time.end) : 1440
+            // The timetable stacks overlapping cards. Use minutes as grid indices for Calendar.
+            slot.course.startPeriod = start + 1
+            slot.course.endPeriod = max(start + 1, end)
+            return slot
+        }
+        let firstHour = min(8, ((slots.map(\.course.startPeriod).min() ?? 481) - 1) / 60)
+        let lastHour = max(21, ((slots.map(\.course.endPeriod).max() ?? 1260) + 59) / 60)
+        let blocks = TimetableBlock.layout(slots, week: app.selectedWeek, days: dayCount, periods: 1440)
+
+        return GeometryReader { geo in
+            let colWidth = max(20, (geo.size.width - timeColWidth) / CGFloat(dayCount))
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ForEach(firstHour..<lastHour, id: \.self) { hour in
+                        HStack(alignment: .top, spacing: 0) {
+                            Text(TermCalculator.clockTime(hour * 60))
+                                .font(.system(size: 9).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: timeColWidth)
+                            Rectangle().fill(CDSColors.hairline(scheme)).frame(height: 0.5)
+                        }
+                        .frame(height: rowHeight, alignment: .top)
+                    }
+                }
+                ForEach(blocks) { block in
+                    let width = colWidth - 4
+                    let height = max(14, CGFloat(block.end - block.start + 1) * rowHeight / 60 - 2)
+                    let x = timeColWidth + CGFloat(block.day - 1) * colWidth + 2
+                    let y = CGFloat(block.start - 1 - firstHour * 60) * rowHeight / 60 + 1
+                    courseBlock(block, width: width, height: height)
+                        .position(x: x + width / 2, y: y + height / 2)
+                }
+            }
+        }
+        .frame(height: CGFloat(lastHour - firstHour) * rowHeight)
+    }
 
     private var timetableGrid: some View {
         let totalHeight = CGFloat(periods.count) * rowHeight

@@ -27,7 +27,7 @@ struct AgendaView: View {
     private var daySlots: [ScheduleSlot] {
         let wd = TermCalculator.isoWeekday(targetDate)
         return EffectiveCourses.forWeek(
-            schedule: app.schedule,
+            schedule: app.timetable,
             settings: app.settings,
             adjustments: app.adjustments,
             week: targetWeek
@@ -64,7 +64,7 @@ struct AgendaView: View {
                 .padding(.bottom, 20)
             }
             .refreshable {
-                await app.syncFromURP(.schedule)
+                await app.refreshTimetable()
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("日程")
@@ -81,7 +81,7 @@ struct AgendaView: View {
 
                     Button {
                         HapticFeedback.light()
-                        Task { await app.syncFromURP(.schedule) }
+                        Task { await app.refreshTimetable() }
                     } label: {
                         if app.isSyncingURP {
                             ProgressView()
@@ -151,16 +151,14 @@ struct AgendaView: View {
     // MARK: - Current or next class
 
     private var liveStatusHeroCard: some View {
-        let components = Calendar.current.dateComponents([.hour, .minute], from: now)
-        let minute = (components.hour ?? 0) * 60 + (components.minute ?? 0)
-        let next = activeSlots.first { slot in
-            (periodMap[slot.course.endPeriod]?.endMinutes ?? 0) > minute
-        }
+        let next = activeSlots.compactMap { slot in
+            slot.course.timing(on: now, periods: periodMap).map { (slot, $0) }
+        }.first { $0.1.end > now }
 
         return Group {
-            if let next, let start = periodMap[next.course.startPeriod], let end = periodMap[next.course.endPeriod] {
-                let isInClass = start.startMinutes <= minute
-                let remaining = max(1, (isInClass ? end.endMinutes : start.startMinutes) - minute)
+            if let (next, time) = next {
+                let isInClass = time.start <= now
+                let remaining = max(1, Int(ceil((isInClass ? time.end : time.start).timeIntervalSince(now) / 60)))
                 Button {
                     HapticFeedback.light()
                     selectedCourse = next.course
@@ -181,7 +179,7 @@ struct AgendaView: View {
                             .foregroundStyle(.primary)
 
                         HStack(spacing: 12) {
-                            Text("\(start.startText)–\(end.endText)").monospacedDigit()
+                            Text(TermCalculator.timeRange(time)).monospacedDigit()
                             if !next.course.place.isEmpty {
                                 Label(next.course.place, systemImage: "mappin")
                             }
@@ -190,7 +188,7 @@ struct AgendaView: View {
                         .foregroundStyle(.secondary)
 
                         if isInClass {
-                            ProgressView(value: Double(minute - start.startMinutes), total: Double(max(1, end.endMinutes - start.startMinutes)))
+                            ProgressView(value: now.timeIntervalSince(time.start), total: max(1, time.duration))
                                 .accessibilityLabel("本节课进度")
                         }
                     }
@@ -351,8 +349,7 @@ struct AgendaView: View {
             } else {
                 VStack(spacing: 10) {
                     ForEach(daySlots) { slot in
-                        let sp = periodMap[slot.course.startPeriod]
-                        let ep = periodMap[slot.course.endPeriod]
+                        let time = slot.course.timing(on: targetDate, periods: periodMap)
                         let noteCount = app.courseNotes.filter { $0.course == slot.course.name && !$0.done }.count
 
                         Button {
@@ -391,7 +388,9 @@ struct AgendaView: View {
                                         if !slot.course.teacher.isEmpty {
                                             Label(slot.course.teacher, systemImage: "person")
                                         }
-                                        Text("第\(slot.course.startPeriod)-\(slot.course.endPeriod)节")
+                                        if slot.course.calendarTime == nil {
+                                            Text("第\(slot.course.startPeriod)-\(slot.course.endPeriod)节")
+                                        }
                                     }
                                     .font(.caption)
                                     .foregroundStyle(CDSColors.inkSecondary(scheme))
@@ -401,10 +400,10 @@ struct AgendaView: View {
                                 Spacer(minLength: 4)
 
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text(sp?.startText ?? "第\(slot.course.startPeriod)节")
+                                    Text(time.map { TermCalculator.clockTime($0.start) } ?? "第\(slot.course.startPeriod)节")
                                         .font(.caption.monospacedDigit().weight(.bold))
                                         .foregroundStyle(CDSColors.inkPrimary(scheme))
-                                    Text(ep?.endText ?? "第\(slot.course.endPeriod)节")
+                                    Text(time.map { TermCalculator.clockTime($0.end) } ?? "第\(slot.course.endPeriod)节")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(CDSColors.inkSecondary(scheme))
                                 }

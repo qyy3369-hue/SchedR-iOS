@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UIKit
 
 struct ScoresSubView: View {
     @EnvironmentObject private var app: AppState
@@ -156,66 +157,107 @@ private struct MetricBox: View {
 
 struct ExamsSubView: View {
     @EnvironmentObject private var app: AppState
-    private var isLoading: Bool { app.activeURPSync == .exams }
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                HStack {
-                    Text("共 \(app.examsSnapshot.items.count) 场考试")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        Task { await app.syncFromURP(.exams) }
-                    } label: {
-                        Label(isLoading ? "同步中..." : "刷新考试安排", systemImage: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CDSColors.brand)
-                    .disabled(isLoading)
-                }
+            TimelineView(.everyMinute) { timeline in
+                let exams = ExamCountdown.merge(reminders: app.examReminders, official: app.examsSnapshot.items, today: timeline.date)
+                VStack(spacing: 12) {
+                    toolbar(count: exams.count)
 
-                if app.examsSnapshot.items.isEmpty {
-                    EmptyStateCard(
-                        icon: "doc.text.magnifyingglass",
-                        title: "暂无考试安排",
-                        subtitle: "教务系统发布考表后，点击右上角即可一键拉取考场与座位号"
-                    )
-                } else {
-                    ForEach(app.examsSnapshot.items) { exam in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(exam.course).font(.headline)
-                                Spacer()
-                                if exam.startAt > 0 {
-                                    let days = Int(ceil((Double(exam.startAt) / 1000.0 - Date().timeIntervalSince1970) / 86400.0))
-                                    PillBadge(
-                                        text: days < 0 ? "已结束" : (days == 0 ? "今天开考" : "还有 \(days) 天"),
-                                        color: days < 0 ? .secondary : (days <= 3 ? CDSColors.danger : CDSColors.brand)
-                                    )
-                                }
+                    if let error = app.examReminderError {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(error, systemImage: "exclamationmark.circle")
+                                .font(.subheadline)
+                            if error == CampusSourceError.remindersPermission.localizedDescription,
+                               let url = URL(string: UIApplication.openSettingsURLString) {
+                                Button("打开提醒事项权限设置") { openURL(url) }
+                                    .font(.subheadline.weight(.medium))
                             }
-                            if !exam.timeText.isEmpty {
-                                Label(exam.timeText, systemImage: "clock").font(.caption).foregroundStyle(.secondary)
-                            }
-                            HStack(spacing: 12) {
-                                if !exam.place.isEmpty { Label(exam.place, systemImage: "mappin.and.ellipse") }
-                                if !exam.seat.isEmpty { Label("座位 \(exam.seat)", systemImage: "number") }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .cdsCard(style: app.settings.styleMode)
                     }
+
+                    if exams.isEmpty && !app.refreshingExamReminders {
+                        EmptyStateCard(
+                            icon: "calendar.badge.clock",
+                            title: "暂无考试安排",
+                            subtitle: "点「刷新」读取提醒事项的「考试」列表。"
+                        )
+                    }
+                    ForEach(exams) { exam in
+                        examCard(exam, date: timeline.date)
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .task { await app.refreshExamReminders(interactive: false) }
+        .refreshable { await app.refreshExamReminders() }
+    }
+
+    private func toolbar(count: Int) -> some View {
+        HStack {
+            Text("共 \(count) 项考试")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                Task { await app.refreshExamReminders() }
+            } label: {
+                Label(app.refreshingExamReminders ? "同步中" : "刷新", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(CDSColors.brand)
+            .disabled(app.refreshingExamReminders)
+
+            Menu {
+                Button("刷新教务考试") {
+                    Task { await app.syncFromURP(.exams) }
+                }
+                .disabled(app.activeURPSync == .exams)
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.title3)
+            }
+            .accessibilityLabel("考试来源")
+        }
+    }
+
+    private func examCard(_ exam: ExamCountdown, date: Date) -> some View {
+        let days = exam.days(from: date)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top) {
+                Text(exam.title).font(.headline)
+                Spacer(minLength: 8)
+                if let days {
+                    PillBadge(text: days < 0 ? "已过期" : (days == 0 ? "今天" : "还有 \(days) 天"),
+                              color: days < 0 ? .secondary : (days <= 3 ? CDSColors.danger : CDSColors.brand))
+                } else {
+                    PillBadge(text: "日期待定", color: .secondary)
                 }
             }
-            .padding(16)
+            VStack(alignment: .leading, spacing: 5) {
+                if !exam.timeText.isEmpty { Label(exam.timeText, systemImage: "clock") }
+                if !exam.notes.isEmpty { Text(exam.notes) }
+                if !exam.place.isEmpty && !exam.notes.contains(exam.place) {
+                    Label(exam.place, systemImage: "mappin.and.ellipse")
+                }
+                if !exam.seat.isEmpty && !exam.notes.contains("座位") {
+                    Label("座位 \(exam.seat)", systemImage: "number")
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+
+            Text(exam.isReminder ? "提醒事项" : "教务系统")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .refreshable {
-            await app.syncFromURP(.exams)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cdsCard(style: app.settings.styleMode)
     }
 }
 

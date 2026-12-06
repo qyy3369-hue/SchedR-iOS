@@ -30,7 +30,11 @@
           "NSBluetoothAlwaysUsageDescription": "用于通过蓝牙直连并启动 U净 宿舍吹风机",
           "NSBluetoothPeripheralUsageDescription": "用于连接 U净 蓝牙吹风机设备",
           "NSLocationWhenInUseUsageDescription": "用于获取当前位置天气与附近 U净 洗衣房距离",
-          "NSPhotoLibraryUsageDescription": "用于在课程笔记、学习笔记和学习通作业中添加图片"
+          "NSPhotoLibraryUsageDescription": "用于在课程笔记、学习笔记和学习通作业中添加图片",
+          "NSCalendarsFullAccessUsageDescription": "用于读取你选定的课程日历，在课表、首页和锁屏小组件显示上课时间与地点",
+          "NSCalendarsUsageDescription": "用于读取你选定的课程日历，在课表、首页和锁屏小组件显示上课时间与地点",
+          "NSRemindersFullAccessUsageDescription": "用于读取提醒事项的「考试」列表，在考试页面显示日期和倒计时",
+          "NSRemindersUsageDescription": "用于读取提醒事项的「考试」列表，在考试页面显示日期和倒计时"
         }
       },
       "versions": [

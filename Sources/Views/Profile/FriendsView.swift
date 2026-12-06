@@ -113,7 +113,7 @@ struct FriendsView: View {
                         xnm: app.currentTerm.xnm,
                         term: app.currentTerm.term,
                         student: app.schedule?.student ?? StudentInfo(),
-                        courses: EffectiveCourses.allCombined(schedule: app.schedule, settings: app.settings),
+                        courses: EffectiveCourses.allCombined(schedule: app.timetable, settings: app.settings),
                         periodTimes: app.settings.resolvedPeriodTimes()
                     )
                     if let encoded = FriendShare.encode(payload) {
@@ -165,7 +165,7 @@ struct FriendsView: View {
     }
 
     private func mutualFreeTimeCard(friend: FriendRecord) -> some View {
-        let myCourses = EffectiveCourses.allCombined(schedule: app.schedule, settings: app.settings)
+        let myCourses = EffectiveCourses.allCombined(schedule: app.timetable, settings: app.settings)
         let freeMap = FriendShare.mutualFreePeriods(myCourses: myCourses, friendCourses: friend.courses, week: app.selectedWeek)
 
         return VStack(alignment: .leading, spacing: 8) {

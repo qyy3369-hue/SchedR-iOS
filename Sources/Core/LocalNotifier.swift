@@ -64,20 +64,19 @@ enum LocalNotifier {
                 ).filter { $0.course.dayOfWeek == isoWeekday && !$0.suspended && !$0.movedAway }
 
                 for slot in slots {
-                    guard let startP = periodMap[slot.course.startPeriod],
-                          let endP = periodMap[slot.course.endPeriod] else { continue }
+                    guard let time = slot.course.timing(on: dayDate, periods: periodMap, calendar: cal) else { continue }
+                    let timeText = TermCalculator.timeRange(time)
 
                     if settings.classReminderBefore {
-                        if let startDt = cal.date(bySettingHour: startP.startHour, minute: startP.startMinute, second: 0, of: dayDate),
-                           let fireDt = cal.date(byAdding: .minute, value: -advance, to: startDt),
+                        if let fireDt = cal.date(byAdding: .minute, value: -advance, to: time.start),
                            fireDt > now, requests.count < 58 {
                             let content = UNMutableNotificationContent()
                             content.title = "\(advance)分钟后上课 · \(slot.course.name)"
-                            content.body = "\(startP.startText)-\(endP.endText) \(slot.course.place.isEmpty ? "" : "· \(slot.course.place)")"
+                            content.body = "\(timeText) \(slot.course.place.isEmpty ? "" : "· \(slot.course.place)")"
                             content.sound = .default
                             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDt)
                             requests.append(UNNotificationRequest(
-                                identifier: "cls-pre-\(dayOffset)-\(slot.course.stableKey)",
+                                identifier: "cls-pre-\(dayOffset)-\(slot.course.id)",
                                 content: content,
                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                             ))
@@ -85,15 +84,15 @@ enum LocalNotifier {
                     }
 
                     if settings.classReminderOnStart {
-                        if let fireDt = cal.date(bySettingHour: startP.startHour, minute: startP.startMinute, second: 0, of: dayDate),
-                           fireDt > now, requests.count < 58 {
+                        let fireDt = time.start
+                        if fireDt > now, requests.count < 58 {
                             let content = UNMutableNotificationContent()
                             content.title = "正在上课 · \(slot.course.name)"
-                            content.body = slot.course.place.isEmpty ? "\(startP.startText)-\(endP.endText)" : "教室：\(slot.course.place)"
+                            content.body = slot.course.place.isEmpty ? timeText : "教室：\(slot.course.place)"
                             content.sound = .default
                             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDt)
                             requests.append(UNNotificationRequest(
-                                identifier: "cls-start-\(dayOffset)-\(slot.course.stableKey)",
+                                identifier: "cls-start-\(dayOffset)-\(slot.course.id)",
                                 content: content,
                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                             ))
@@ -101,15 +100,15 @@ enum LocalNotifier {
                     }
 
                     if settings.classReminderOnEnd {
-                        if let fireDt = cal.date(bySettingHour: endP.endHour, minute: endP.endMinute, second: 0, of: dayDate),
-                           fireDt > now, requests.count < 58 {
+                        let fireDt = time.end
+                        if fireDt > now, requests.count < 58 {
                             let content = UNMutableNotificationContent()
                             content.title = "下课啦 · \(slot.course.name)"
                             content.body = "本节课程已结束，记得收拾物品"
                             content.sound = .default
                             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDt)
                             requests.append(UNNotificationRequest(
-                                identifier: "cls-end-\(dayOffset)-\(slot.course.stableKey)",
+                                identifier: "cls-end-\(dayOffset)-\(slot.course.id)",
                                 content: content,
                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                             ))

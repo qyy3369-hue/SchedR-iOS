@@ -9,7 +9,7 @@ struct InsightsSubView: View {
 
     var body: some View {
         let data = StatsCalculator.compute(
-            schedule: app.schedule,
+            schedule: app.timetable,
             settings: app.settings,
             adjustments: app.adjustments,
             week: app.selectedWeek

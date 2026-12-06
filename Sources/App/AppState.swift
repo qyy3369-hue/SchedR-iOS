@@ -48,6 +48,14 @@ final class AppState: ObservableObject {
     @Published var studyNotes: [StudyNote]
     @Published var scoresSnapshot: ScoresSnapshot
     @Published var examsSnapshot: ExamsSnapshot
+    @Published var calendarCourses: CachedSchedule?
+    @Published var courseCalendarChoices: [CourseCalendarChoice] = []
+    @Published var courseCalendarError: String?
+    @Published var showCourseCalendarPicker = false
+    @Published var examReminders: [ExamReminder] = []
+    @Published var examReminderError: String?
+    @Published var refreshingExamReminders = false
+    let campusEventStore = CampusEventStore()
     @Published var holidays: [HolidayDay]
     @Published var weather: WeatherNow?
     @Published var friends: [FriendRecord]
@@ -126,6 +134,14 @@ final class AppState: ObservableObject {
         return TermCalculator.autoTerm()
     }
 
+    var usesCourseCalendar: Bool { settings.courseCalendarID != nil }
+
+    var timetable: CachedSchedule? {
+        guard usesCourseCalendar else { return schedule }
+        let term = currentTerm
+        return calendarCourses ?? CachedSchedule(xnm: term.xnm, term: term.term, fetchedAt: 0, usesCalendar: true)
+    }
+
     var currentWeek: Int {
         let t = currentTerm
         let start = settings.effectiveTermStart(xnm: t.xnm, term: t.term)
@@ -171,7 +187,7 @@ final class AppState: ObservableObject {
 
     func saveSettings() {
         JSONFileStore.save(settings, fileName: "settings.json")
-        resyncNotifications()
+        if !syncCourseCalendar() { resyncNotifications() }
     }
 
     func saveSchedule(_ newSchedule: CachedSchedule) {
@@ -273,12 +289,12 @@ final class AppState: ObservableObject {
         self.ujingData = JSONFileStore.load(UJingLocalData.self, fileName: "ujing.json", defaultValue: UJingLocalData())
         self.kaoyanProfile = JSONFileStore.load(KaoyanProfile.self, fileName: "kaoyan_profile.json", defaultValue: KaoyanProfile())
         self.kaoyanPlan = JSONFileStore.load(KaoyanPlanState.self, fileName: "kaoyan_plan.json", defaultValue: KaoyanRepository.defaultKaoyanPlan())
-        NextClassWidgetSync.publish(settings: settings, schedule: schedule, adjustments: adjustments)
+        if !syncCourseCalendar() { resyncNotifications() }
     }
 
     func resyncNotifications() {
-        LocalNotifier.syncAll(settings: settings, schedule: schedule, adjustments: adjustments, notes: courseNotes)
-        NextClassWidgetSync.publish(settings: settings, schedule: schedule, adjustments: adjustments)
+        LocalNotifier.syncAll(settings: settings, schedule: timetable, adjustments: adjustments, notes: courseNotes)
+        NextClassWidgetSync.publish(settings: settings, schedule: timetable, adjustments: adjustments)
     }
 
     func showToast(_ message: String) {
@@ -294,7 +310,7 @@ final class AppState: ObservableObject {
 
     func onAppLaunch() async {
         selectedWeek = currentWeek
-        resyncNotifications()
+        if !syncCourseCalendar() { resyncNotifications() }
 
         // Weather
         async let w = WeatherService.fetchWeather(settings: settings)

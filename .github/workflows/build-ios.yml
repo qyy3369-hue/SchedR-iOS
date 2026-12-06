@@ -108,6 +108,12 @@ jobs:
               "NSBluetoothPeripheralUsageDescription",
               "NSLocationWhenInUseUsageDescription",
               "NSPhotoLibraryUsageDescription",
+              "NSCalendarsFullAccessUsageDescription",
+              "NSCalendarsUsageDescription",
+              "NSRemindersFullAccessUsageDescription",
+              "NSRemindersUsageDescription",
+              "BGTaskSchedulerPermittedIdentifiers",
+              "UIBackgroundModes",
               "LSApplicationQueriesSchemes",
               "CFBundleURLTypes",
               "UIApplicationSceneManifest",
@@ -135,12 +141,20 @@ jobs:
               print(f"ERROR: Expected UIDeviceFamily == [1] (iPhone-only), got: {info.get('UIDeviceFamily')}", file=sys.stderr)
               sys.exit(1)
 
+          if ("fetch" not in info["UIBackgroundModes"]
+              or "com.schedule.rachelding.ios.course-refresh" not in info["BGTaskSchedulerPermittedIdentifiers"]):
+              sys.exit("ERROR: The course calendar background refresh is not registered in Info.plist")
+
           for str_key in [
               "NSCameraUsageDescription",
               "NSBluetoothAlwaysUsageDescription",
               "NSBluetoothPeripheralUsageDescription",
               "NSLocationWhenInUseUsageDescription",
               "NSPhotoLibraryUsageDescription",
+              "NSCalendarsFullAccessUsageDescription",
+              "NSCalendarsUsageDescription",
+              "NSRemindersFullAccessUsageDescription",
+              "NSRemindersUsageDescription",
           ]:
               if not isinstance(info[str_key], str) or not info[str_key].strip():
                   print(f"ERROR: {str_key} must be a non-empty string", file=sys.stderr)
@@ -184,6 +198,8 @@ jobs:
               if source_privacy.get(k) != v:
                   print(f"ERROR: SideStore source.json privacy mismatch for {k}: source={source_privacy.get(k)!r} vs plist={v!r}", file=sys.stderr)
                   sys.exit(1)
+          if set(source_privacy) != set(plist_usage):
+              sys.exit("ERROR: SideStore source declares privacy keys missing from Info.plist")
 
           print(f"OK: Verified v{expected_version} ({expected_build}), all required Info.plist keys, SideStore privacy parity ({len(plist_usage)} keys), 'sidestore' scheme, and UIDeviceFamily=[1] in SchedR-iOS.ipa.")
           PY

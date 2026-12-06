@@ -1,9 +1,11 @@
 import SwiftUI
 import UIKit
+import EventKit
 
 @main
 struct SchedRApp: App {
     @StateObject private var appState = AppState()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var preferredScheme: ColorScheme? {
         switch appState.settings.themeMode {
@@ -21,6 +23,23 @@ struct SchedRApp: App {
                 .task {
                     await appState.onAppLaunch()
                 }
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        appState.syncCourseCalendar()
+                        if appState.selectedTab == .study && appState.studySubTab == 1 {
+                            Task { await appState.refreshExamReminders(interactive: false) }
+                        }
+                    } else if phase == .background {
+                        appState.scheduleCourseRefresh()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+                    guard scenePhase == .active else { return }
+                    appState.syncCourseCalendar()
+                }
+        }
+        .backgroundTask(.appRefresh(AppState.courseRefreshTaskID)) {
+            await appState.refreshCoursesInBackground()
         }
     }
 }
@@ -50,6 +69,9 @@ private struct RootContainerView: View {
             set: { if $0 == nil { app.cancelURPVerification() } }
         )) { request in
             URPVerificationSheet(request: request)
+        }
+        .sheet(isPresented: $app.showCourseCalendarPicker) {
+            CourseCalendarPicker()
         }
         .overlay(alignment: .top) {
             if let msg = app.toastMessage {

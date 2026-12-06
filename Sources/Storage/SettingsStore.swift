@@ -52,6 +52,7 @@ struct AppSettings: Codable, Hashable {
     var lastXnm: Int = 0
     var lastTerm: Int = 0
     var lastSyncAt: Int64 = 0
+    var courseCalendarID: String?
     var periodTimes: [PeriodTime] = PeriodTime.tguDefaults
     var periodsFollowSync: Bool = true
     var termWeeks: Int = 18
