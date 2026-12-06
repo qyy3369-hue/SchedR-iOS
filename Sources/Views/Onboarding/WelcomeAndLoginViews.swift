@@ -1,87 +1,209 @@
 import SwiftUI
 import UIKit
 
+// MARK: - Apple Music Ambient Glow Background
+
+private struct AppleMusicAmbientBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            CDSColors.canvas(scheme)
+                .ignoresSafeArea()
+
+            // Soft full-bleed Apple Music radial artwork aura at top edge
+            RadialGradient(
+                colors: [
+                    CDSColors.brand.opacity(scheme == .dark ? 0.42 : 0.22),
+                    CDSColors.brandAccent.opacity(scheme == .dark ? 0.20 : 0.10),
+                    Color(red: 0.45, green: 0.20, blue: 0.90).opacity(scheme == .dark ? 0.14 : 0.05),
+                    Color.clear
+                ],
+                center: UnitPoint(x: 0.5, y: -0.05),
+                startRadius: 16,
+                endRadius: 360
+            )
+            .frame(height: 380)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Welcome View
+
 struct WelcomeView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
 
-    private let features: [(String, String, String)] = [
-        ("calendar", "天工大 URP 教务一键同步", "自动识别验证码获取课表、成绩与考试，支持单双周、调课与本地提醒"),
-        ("bolt.fill", "宿舍照明 + 空调双电费", "30 天消耗趋势曲线、预计可用天数与快捷充值入口"),
-        ("graduationcap.fill", "学习通作业、通知与座位预约", "原生作答与上传图片、图书馆座位预约和扫码签到"),
-        ("washer.fill", "U净校园生活全套集成", "洗衣房、饮水机、洗浴预约与蓝牙直连吹风机")
+    private let features: [(icon: String, colors: [Color], title: String, desc: String)] = [
+        (
+            "calendar",
+            [Color(red: 0.98, green: 0.14, blue: 0.24), Color(red: 1.0, green: 0.34, blue: 0.45)],
+            "天工大 URP 教务一键同步",
+            "自动识别验证码获取课表、成绩与考试，支持单双周、调课与本地提醒"
+        ),
+        (
+            "bolt.fill",
+            [Color(red: 1.0, green: 0.58, blue: 0.0), Color(red: 0.96, green: 0.36, blue: 0.12)],
+            "宿舍照明 + 空调双电费",
+            "30 天消耗趋势曲线、预计可用天数与快捷充值入口"
+        ),
+        (
+            "graduationcap.fill",
+            [Color(red: 0.25, green: 0.45, blue: 0.98), Color(red: 0.48, green: 0.32, blue: 0.94)],
+            "学习通作业、通知与座位预约",
+            "原生作答与上传图片、图书馆座位预约和扫码签到"
+        ),
+        (
+            "washer.fill",
+            [Color(red: 0.06, green: 0.62, blue: 0.92), Color(red: 0.16, green: 0.78, blue: 0.68)],
+            "U净校园生活全套集成",
+            "洗衣房、饮水机、洗浴预约与蓝牙直连吹风机"
+        )
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                Spacer(minLength: 28)
-                Image(systemName: "calendar.badge.clock")
-                    .font(.system(size: 56))
-                    .foregroundStyle(CDSColors.brandForeground(scheme))
-                    .padding(20)
-                    .background(CDSColors.brandSoft(scheme), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        ZStack {
+            AppleMusicAmbientBackdrop()
 
-                VStack(spacing: 8) {
-                    Text("SchedR")
-                        .font(.largeTitle.bold())
-                    Text("天津工业大学校园助手 · iOS 原生版")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("无广告 · 无开屏 · 账号加密仅存本机 Keychain")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 26) {
+                    // Hero App Artwork Emblem + Display Title
+                    VStack(spacing: 16) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: CDSColors.heroLiveGradient,
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 82, height: 82)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        .stroke(Color.white.opacity(0.32), lineWidth: 0.8)
+                                )
+                                .shadow(color: CDSColors.brand.opacity(0.40), radius: 18, y: 10)
 
-                VStack(spacing: 12) {
-                    ForEach(features, id: \.1) { icon, title, desc in
-                        HStack(alignment: .top, spacing: 14) {
-                            Image(systemName: icon)
-                                .font(.title3)
-                                .foregroundStyle(CDSColors.brandForeground(scheme))
-                                .frame(width: 36, height: 36)
-                                .background(CDSColors.brandSoft(scheme), in: RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(title).font(.subheadline.weight(.semibold))
-                                Text(desc).font(.caption).foregroundStyle(.secondary)
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.system(size: 38, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.top, 26)
+
+                        VStack(spacing: 8) {
+                            Text("SchedR")
+                                .font(.system(size: 38, weight: .bold, design: .rounded))
+                                .foregroundStyle(CDSColors.inkPrimary(scheme))
+
+                            Text("天津工业大学校园助手 · iOS 原生版")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(CDSColors.inkSecondary(scheme))
+
+                            PillBadge(text: "无广告 · 无开屏 · 账号仅存本机 Keychain", color: CDSColors.brandForeground(scheme))
+                                .padding(.top, 2)
+                        }
+                    }
+
+                    // Apple Music Style Feature List Container
+                    VStack(spacing: 0) {
+                        ForEach(Array(features.enumerated()), id: \.offset) { idx, item in
+                            HStack(alignment: .center, spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: item.colors,
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                    Image(systemName: item.icon)
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(width: 42, height: 42)
+                                .shadow(color: (item.colors.first ?? CDSColors.brand).opacity(0.24), radius: 6, y: 3)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(CDSColors.inkPrimary(scheme))
+                                    Text(item.desc)
+                                        .font(.caption)
+                                        .foregroundStyle(CDSColors.inkSecondary(scheme))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer()
-                        }
-                        .cdsCard(padding: 12)
-                    }
-                }
-
-                VStack(spacing: 12) {
-                    Button {
-                        Task {
-                            _ = await LocalNotifier.requestAuthorization()
-                            app.settings.welcomeCompleted = true
-                            app.saveSettings()
-                        }
-                    } label: {
-                        Text("开始使用（登录天工大教务）")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CDSColors.brand)
+                            .padding(.horizontal, 16)
 
-                    Button("先以访客模式体验（不登录教务）") {
-                        app.settings.welcomeCompleted = true
-                        app.settings.guestMode = true
-                        app.saveSettings()
+                            if idx < features.count - 1 {
+                                Divider()
+                                    .padding(.leading, 72)
+                            }
+                        }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(CDSColors.card(scheme))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(CDSColors.hairline(scheme), lineWidth: 0.5)
+                    )
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.05), radius: 14, y: 6)
+
+                    // Primary & Secondary CTAs
+                    VStack(spacing: 14) {
+                        Button {
+                            HapticFeedback.medium()
+                            Task {
+                                _ = await LocalNotifier.requestAuthorization()
+                                app.settings.welcomeCompleted = true
+                                app.saveSettings()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text("开始使用（登录天工大教务）")
+                                    .font(.headline.weight(.bold))
+                                Image(systemName: "arrow.right")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(CDSColors.brandGradient, in: Capsule())
+                            .shadow(color: CDSColors.brand.opacity(0.35), radius: 14, y: 6)
+                        }
+                        .buttonStyle(ScalePressButtonStyle())
+
+                        Button {
+                            HapticFeedback.light()
+                            app.settings.welcomeCompleted = true
+                            app.settings.guestMode = true
+                            app.saveSettings()
+                        } label: {
+                            Text("先以访客模式体验（不登录教务）")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(CDSColors.inkSecondary(scheme))
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
                 }
-                .padding(.top, 8)
+                .padding(.horizontal, 20)
             }
-            .padding(20)
         }
-        .background(CDSColors.canvas(scheme).ignoresSafeArea())
     }
 }
+
+// MARK: - Login View
 
 struct LoginView: View {
     @EnvironmentObject private var app: AppState
@@ -96,105 +218,217 @@ struct LoginView: View {
     @State private var statusText: String = ""
     @State private var errorText: String = ""
 
+    private var canSubmit: Bool {
+        !isLoading && !account.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    VStack(spacing: 6) {
-                        Text("天津工业大学 URP 登录")
-                            .font(.title2.bold())
-                        Text("仅在本机直连 jwxs.tiangong.edu.cn，不经过第三方中转保存密码")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 12)
+            ZStack {
+                AppleMusicAmbientBackdrop()
 
-                    VStack(spacing: 12) {
-                        TextField("学号", text: $account)
-                            .keyboardType(.asciiCapable)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .padding(12)
-                            .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 24) {
+                        // Top Brand & Title Block
+                        VStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .fill(CDSColors.brandGradient)
+                                    .frame(width: 68, height: 68)
+                                    .shadow(color: CDSColors.brand.opacity(0.35), radius: 14, y: 7)
+                                Image(systemName: "person.badge.key.fill")
+                                    .font(.system(size: 30, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                            .padding(.top, 16)
 
-                        SecureField("教务系统密码", text: $password)
-                            .padding(12)
-                            .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
+                            Text("天工大 URP 登录")
+                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .foregroundStyle(CDSColors.inkPrimary(scheme))
 
-                        Toggle("自动识别验证码（远程 OCR）", isOn: Binding(
-                            get: { !manualMode },
-                            set: { manualMode = !$0; if manualMode { Task { await refreshCaptcha() } } }
-                        ))
-                        .font(.subheadline)
+                            Text("仅在本机直连 jwxs.tiangong.edu.cn，不经过第三方中转保存密码")
+                                .font(.footnote)
+                                .foregroundStyle(CDSColors.inkSecondary(scheme))
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12)
+                        }
 
-                        if manualMode {
+                        // Apple Grouped Form Card
+                        VStack(spacing: 0) {
                             HStack(spacing: 12) {
-                                TextField("输入图中验证码", text: $captchaCode)
+                                Image(systemName: "person.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                                    .frame(width: 24)
+                                TextField("学号", text: $account)
+                                    .keyboardType(.asciiCapable)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
-                                    .padding(12)
-                                    .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
+                                    .font(.body)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
 
-                                Button {
-                                    Task { await refreshCaptcha() }
-                                } label: {
-                                    if let data = challenge?.imageData, let uiImg = UIImage(data: data) {
-                                        Image(uiImage: uiImg)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 112, height: 42)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    } else {
-                                        Text("点击刷新")
-                                            .font(.caption)
-                                            .frame(width: 112, height: 42)
-                                            .background(CDSColors.brandSoft(scheme), in: RoundedRectangle(cornerRadius: 8))
-                                    }
+                            Divider().padding(.leading, 52)
+
+                            HStack(spacing: 12) {
+                                Image(systemName: "lock.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                                    .frame(width: 24)
+                                SecureField("教务系统密码", text: $password)
+                                    .font(.body)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+
+                            Divider().padding(.leading, 16)
+
+                            Toggle(isOn: Binding(
+                                get: { !manualMode },
+                                set: {
+                                    HapticFeedback.selection()
+                                    manualMode = !$0
+                                    if manualMode { Task { await refreshCaptcha() } }
                                 }
-                                .buttonStyle(.plain)
+                            )) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "sparkles")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(CDSColors.brandForeground(scheme))
+                                        .frame(width: 24)
+                                    Text("自动识别验证码（远程 OCR）")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(CDSColors.inkPrimary(scheme))
+                                }
+                            }
+                            .tint(CDSColors.brand)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+
+                            if manualMode {
+                                Divider().padding(.leading, 16)
+
+                                HStack(spacing: 12) {
+                                    TextField("输入图中验证码", text: $captchaCode)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 11)
+                                        .background(
+                                            CDSColors.elevatedSurface(scheme),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        )
+
+                                    Button {
+                                        HapticFeedback.light()
+                                        Task { await refreshCaptcha() }
+                                    } label: {
+                                        if let data = challenge?.imageData, let uiImg = UIImage(data: data) {
+                                            Image(uiImage: uiImg)
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(width: 112, height: 42)
+                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .stroke(CDSColors.hairline(scheme), lineWidth: 0.5)
+                                                )
+                                        } else {
+                                            Text("点击刷新")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(CDSColors.brandForeground(scheme))
+                                                .frame(width: 112, height: 42)
+                                                .background(CDSColors.brandSoft(scheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(14)
                             }
                         }
-                    }
-                    .cdsCard()
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(CDSColors.card(scheme))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(CDSColors.hairline(scheme), lineWidth: 0.5)
+                        )
+                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.05), radius: 14, y: 6)
 
-                    if !statusText.isEmpty {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text(statusText).font(.footnote).foregroundStyle(.secondary)
+                        if !statusText.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .tint(CDSColors.brand)
+                                Text(statusText)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(CDSColors.inkSecondary(scheme))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule())
+                        }
+
+                        if !errorText.isEmpty {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(CDSColors.danger)
+                                Text(errorText)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(CDSColors.danger)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(14)
+                            .background(CDSColors.danger.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+
+                        VStack(spacing: 14) {
+                            Button {
+                                HapticFeedback.medium()
+                                Task { await performLogin() }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if isLoading {
+                                        ProgressView()
+                                            .tint(.white)
+                                    }
+                                    Text(isLoading ? "登录并同步课表中..." : "登录并同步课表")
+                                        .font(.headline.weight(.bold))
+                                }
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(
+                                    Capsule().fill(
+                                        canSubmit
+                                            ? AnyShapeStyle(CDSColors.brandGradient)
+                                            : AnyShapeStyle(CDSColors.brand.opacity(0.38))
+                                    )
+                                )
+                                .shadow(color: canSubmit ? CDSColors.brand.opacity(0.35) : .clear, radius: 14, y: 6)
+                            }
+                            .buttonStyle(ScalePressButtonStyle())
+                            .disabled(!canSubmit)
+
+                            Button {
+                                HapticFeedback.light()
+                                app.settings.guestMode = true
+                                app.saveSettings()
+                            } label: {
+                                Text("跳过，进入访客模式")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(CDSColors.inkSecondary(scheme))
+                                    .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    if !errorText.isEmpty {
-                        Text(errorText)
-                            .font(.footnote)
-                            .foregroundStyle(CDSColors.danger)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(CDSColors.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                    }
-
-                    Button {
-                        Task { await performLogin() }
-                    } label: {
-                        Text(isLoading ? "登录并同步课表中..." : "登录并同步课表")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(CDSColors.brand)
-                    .disabled(isLoading || account.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-
-                    Button("跳过，进入访客模式") {
-                        app.settings.guestMode = true
-                        app.saveSettings()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
                 }
-                .padding(20)
+                .scrollDismissesKeyboard(.interactively)
             }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .onAppear {
                 if account.isEmpty { account = app.settings.account }
             }
@@ -261,6 +495,7 @@ struct LoginView: View {
                 app.examsSnapshot = ExamsSnapshot(items: exams, fetchedAt: Int64(Date().timeIntervalSince1970 * 1000))
                 JSONFileStore.save(app.examsSnapshot, fileName: "exams_cache.json")
             }
+            HapticFeedback.success()
             app.showToast("欢迎回来！已同步 \(sched.courses.count) 条课程")
         } catch {
             errorText = error.localizedDescription

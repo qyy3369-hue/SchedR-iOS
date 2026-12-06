@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct StudyView: View {
     @EnvironmentObject private var app: AppState
@@ -9,14 +10,14 @@ struct StudyView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("学习模块", selection: $app.studySubTab) {
-                    ForEach(0..<tabs.count, id: \.self) { idx in
-                        Text(tabs[idx]).tag(idx)
-                    }
-                }
-                .pickerStyle(.segmented)
+                AppleMusicSegmentBar(
+                    titles: tabs,
+                    selection: $app.studySubTab,
+                    reduceMotion: app.settings.reduceMotion
+                )
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
 
                 Group {
                     switch app.studySubTab {
@@ -36,18 +37,24 @@ struct StudyView: View {
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("学习")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
+                        HapticFeedback.light()
                         app.activeOverlay = .homework
                     } label: {
-                        Label("学习通作业", systemImage: "pencil.and.list.clipboard")
+                        Image(systemName: "pencil.and.list.clipboard")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CDSColors.brandForeground(scheme))
                     }
                     Button {
+                        HapticFeedback.light()
                         app.activeOverlay = .chaoxing
                     } label: {
-                        Image(systemName: "bell.badge")
+                        Image(systemName: "bell.badge.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CDSColors.brandForeground(scheme))
                     }
                 }
             }

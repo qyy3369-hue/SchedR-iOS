@@ -4,6 +4,212 @@ import AVFoundation
 import AudioToolbox
 import WebKit
 
+// MARK: - Haptic Feedback
+
+enum HapticFeedback {
+    static func light() {
+        let gen = UIImpactFeedbackGenerator(style: .light)
+        gen.prepare()
+        gen.impactOccurred()
+    }
+
+    static func medium() {
+        let gen = UIImpactFeedbackGenerator(style: .medium)
+        gen.prepare()
+        gen.impactOccurred()
+    }
+
+    static func selection() {
+        let gen = UISelectionFeedbackGenerator()
+        gen.prepare()
+        gen.selectionChanged()
+    }
+
+    static func success() {
+        let gen = UINotificationFeedbackGenerator()
+        gen.prepare()
+        gen.notificationOccurred(.success)
+    }
+}
+
+// MARK: - Tactile Apple Music Button Style
+
+struct ScalePressButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1.0)
+            .animation(.spring(response: 0.24, dampingFraction: 0.76), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Apple Music Reusable Components
+
+struct AppleMusicHeroCard<Content: View>: View {
+    let colors: [Color]
+    var cornerRadius: CGFloat = 22
+    var padding: CGFloat = 18
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: colors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            // Subtle ambient radial sheen inspired by Apple Music artwork cards
+            RadialGradient(
+                colors: [Color.white.opacity(0.24), Color.clear],
+                center: .topTrailing,
+                startRadius: 10,
+                endRadius: 210
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .allowsHitTesting(false)
+
+            content()
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.6
+                )
+        )
+        .shadow(color: (colors.first ?? CDSColors.brand).opacity(0.28), radius: 16, y: 8)
+    }
+}
+
+struct GlassPillButton: View {
+    let title: String
+    var systemImage: String? = nil
+    var prominent: Bool = false
+    var action: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button {
+            HapticFeedback.light()
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption.weight(.semibold))
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(prominent ? Color.white : CDSColors.inkPrimary(scheme))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background {
+                if prominent {
+                    Capsule().fill(CDSColors.brandGradient)
+                } else {
+                    Capsule().fill(.ultraThinMaterial)
+                }
+            }
+            .overlay(
+                Capsule().stroke(
+                    prominent ? Color.white.opacity(0.22) : CDSColors.hairline(scheme),
+                    lineWidth: 0.5
+                )
+            )
+        }
+        .buttonStyle(ScalePressButtonStyle())
+    }
+}
+
+struct CourseArtworkTile: View {
+    let name: String
+    var size: CGFloat = 42
+    var cornerRadius: CGFloat = 11
+    var icon: String = "book.closed.fill"
+    var muted: Bool = false
+
+    var body: some View {
+        let colors = muted
+            ? [Color.secondary.opacity(0.35), Color.secondary.opacity(0.22)]
+            : CDSColors.courseArtworkColors(for: name)
+
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+            Image(systemName: icon)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(muted ? 0.75 : 0.95))
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+        )
+        .shadow(color: (colors.first ?? .clear).opacity(muted ? 0 : 0.25), radius: 5, y: 2)
+    }
+}
+
+struct AppleMusicSegmentBar: View {
+    let titles: [String]
+    @Binding var selection: Int
+    var reduceMotion: Bool = false
+
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(titles.enumerated()), id: \.offset) { idx, title in
+                let isSelected = (selection == idx)
+                Button {
+                    HapticFeedback.selection()
+                    if reduceMotion {
+                        selection = idx
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            selection = idx
+                        }
+                    }
+                } label: {
+                    Text(title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Color.white : CDSColors.inkSecondary(scheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 6)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(CDSColors.brandGradient)
+                                    .matchedGeometryEffect(id: "am_seg_pill", in: ns)
+                                    .shadow(color: CDSColors.brand.opacity(0.25), radius: 5, y: 2)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(CDSColors.elevatedSurface(scheme), in: Capsule())
+        .overlay(Capsule().stroke(CDSColors.hairline(scheme), lineWidth: 0.5))
+    }
+}
+
 struct PillBadge: View {
     let text: String
     var color: Color = CDSColors.brand
@@ -11,10 +217,10 @@ struct PillBadge: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8.5)
+            .padding(.vertical, 3.5)
             .foregroundStyle(color)
-            .background(color.opacity(0.13), in: Capsule())
+            .background(color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -25,22 +231,40 @@ struct EmptyStateCard: View {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 32))
-                .foregroundStyle(.secondary)
+        VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(CDSColors.brandSoft(scheme))
+                    .frame(width: 56, height: 56)
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(CDSColors.brandForeground(scheme))
+            }
             Text(title)
-                .font(.headline)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(CDSColors.inkPrimary(scheme))
             Text(subtitle)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(CDSColors.inkSecondary(scheme))
                 .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .tint(CDSColors.brand)
-                    .padding(.top, 4)
+                Button {
+                    HapticFeedback.light()
+                    action()
+                } label: {
+                    Text(actionTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 9)
+                        .background(CDSColors.brandGradient, in: Capsule())
+                }
+                .buttonStyle(ScalePressButtonStyle())
+                .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity)
@@ -69,25 +293,34 @@ struct QRScannerSheet: View {
 
                 VStack {
                     Spacer()
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.85), lineWidth: 2.5)
-                        .frame(width: 240, height: 240)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [.white.opacity(0.92), CDSColors.brandAccent.opacity(0.9)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 2.5
+                        )
+                        .frame(width: 242, height: 242)
                     Text("将设备或座位二维码置于框内自动识别")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.black.opacity(0.55), in: Capsule())
-                        .padding(.top, 16)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(.black.opacity(0.58), in: Capsule())
+                        .padding(.top, 18)
                     Spacer()
                     Button("无法扫码？手动粘贴二维码内容") {
+                        HapticFeedback.light()
                         showManual = true
                     }
-                    .font(.footnote.weight(.medium))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
                     .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 0.5))
                     .padding(.bottom, 28)
                 }
             }

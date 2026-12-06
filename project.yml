@@ -30,11 +30,48 @@ targets:
         buildPhase: resources
     info:
       path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: SchedR
+        CFBundleDevelopmentRegion: zh_CN
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSCameraUsageDescription: "用于扫描座位签到码、U净洗衣机/饮水机/吹风机设备二维码"
+        NSBluetoothAlwaysUsageDescription: "用于通过蓝牙直连并启动 U净 宿舍吹风机"
+        NSBluetoothPeripheralUsageDescription: "用于连接 U净 蓝牙吹风机设备"
+        NSLocationWhenInUseUsageDescription: "用于获取当前位置天气与附近 U净 洗衣房距离"
+        NSPhotoLibraryUsageDescription: "用于在课程笔记、学习笔记和学习通作业中添加图片"
+        LSApplicationQueriesSchemes:
+          - alipays
+          - alipay
+          - taobao
+          - tbopen
+          - pinduoduo
+          - cainiao
+          - openjd
+          - xhsdiscover
+        CFBundleURLTypes:
+          - CFBundleURLName: com.schedule.rachelding.ios
+            CFBundleURLSchemes:
+              - schedrios
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schedule.rachelding.ios
         PRODUCT_NAME: SchedR
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_KEY_UILaunchScreen_Generation: NO
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""

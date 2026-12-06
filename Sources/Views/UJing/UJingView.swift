@@ -15,27 +15,33 @@ struct UJingView: View {
     @State private var orders: [UJingUnifiedOrder] = []
     @State private var loadingOrders = false
 
+    private let subTabTitles = ["洗衣", "饮水", "洗浴", "吹风", "账单"]
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !app.ujingData.account.isLoggedIn {
-                    ScrollView {
-                        loginCard.padding(16)
+                    ScrollView(showsIndicators: false) {
+                        loginCard
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                            .padding(.bottom, 24)
                     }
+                    .scrollDismissesKeyboard(.interactively)
                 } else {
-                    walletTopBar
-                    Picker("U净服务", selection: $subTab) {
-                        Text("洗衣").tag(0)
-                        Text("饮水").tag(1)
-                        Text("洗浴").tag(2)
-                        Text("吹风").tag(3)
-                        Text("账单").tag(4)
-                    }
-                    .pickerStyle(.segmented)
+                    walletHeroBanner
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                        .padding(.bottom, 10)
+
+                    AppleMusicSegmentBar(
+                        titles: subTabTitles,
+                        selection: $subTab,
+                        reduceMotion: app.settings.reduceMotion
+                    )
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+                    .padding(.bottom, 8)
 
                     Group {
                         switch subTab {
@@ -51,7 +57,7 @@ struct UJingView: View {
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("U净")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if app.ujingData.account.isLoggedIn {
                     ToolbarItem(placement: .primaryAction) {
@@ -69,6 +75,8 @@ struct UJingView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CDSColors.brandForeground(scheme))
                         }
                     }
                 }
@@ -89,96 +97,185 @@ struct UJingView: View {
     // MARK: - Login Card
 
     private var loginCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("登录 U净 校园生活").font(.headline)
-            Text("使用 U净 手机号验证码登录，支持洗衣房、饮水机、浴室与吹风机。")
-                .font(.caption).foregroundStyle(.secondary)
-
-            TextField("11 位手机号", text: $mobile)
-                .keyboardType(.phonePad)
-                .padding(12)
-                .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
-
-            HStack(spacing: 10) {
-                TextField("短信/语音验证码", text: $captcha)
-                    .keyboardType(.numberPad)
-                    .padding(12)
-                    .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
-
-                Button(countdown > 0 ? "\(countdown)s" : "获取短信") {
-                    Task { await requestCaptcha(voice: false) }
+        VStack(spacing: 18) {
+            AppleMusicHeroCard(
+                colors: [Color(red: 0.06, green: 0.58, blue: 0.94), Color(red: 0.16, green: 0.74, blue: 0.72)],
+                cornerRadius: 20,
+                padding: 18
+            ) {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("CAMPUS LIFE")
+                            .tracking(0.6)
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Color.white.opacity(0.84))
+                        Text("U净校园生活")
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("支持洗衣房、饮水机、浴室与蓝牙直连吹风机")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.88))
+                    }
+                    Spacer()
+                    Image(systemName: "washer.fill")
+                        .font(.system(size: 36, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.92))
                 }
-                .buttonStyle(.bordered)
-                .disabled(countdown > 0 || mobile.count < 11 || isLoading)
             }
 
-            HStack {
-                Button("收不到短信？获取语音验证码") {
-                    Task { await requestCaptcha(voice: true) }
-                }
-                .font(.caption)
-                .disabled(countdown > 0 || mobile.count < 11 || isLoading)
-                Spacer()
-            }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "iphone")
+                            .foregroundStyle(CDSColors.brandForeground(scheme))
+                            .frame(width: 22)
+                        TextField("11 位手机号", text: $mobile)
+                            .keyboardType(.phonePad)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
 
-            Button {
-                Task { await performLogin() }
-            } label: {
-                Text(isLoading ? "登录中..." : "登录 U净")
-                    .frame(maxWidth: .infinity)
+                    Divider().padding(.leading, 46)
+
+                    HStack(spacing: 10) {
+                        Image(systemName: "number")
+                            .foregroundStyle(CDSColors.brandForeground(scheme))
+                            .frame(width: 22)
+                        TextField("短信/语音验证码", text: $captcha)
+                            .keyboardType(.numberPad)
+
+                        Button {
+                            HapticFeedback.light()
+                            Task { await requestCaptcha(voice: false) }
+                        } label: {
+                            Text(countdown > 0 ? "\(countdown)s" : "获取短信")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(countdown > 0 || mobile.count < 11 ? CDSColors.inkSecondary(scheme) : CDSColors.brandForeground(scheme))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(CDSColors.brandSoft(scheme), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(countdown > 0 || mobile.count < 11 || isLoading)
+                    }
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 10)
+                }
+                .background(CDSColors.elevatedSurface(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                HStack {
+                    Button("收不到短信？获取语音验证码") {
+                        HapticFeedback.light()
+                        Task { await requestCaptcha(voice: true) }
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                    .disabled(countdown > 0 || mobile.count < 11 || isLoading)
+                    Spacer()
+                }
+
+                let canLogin = !isLoading && mobile.count >= 11 && !captcha.isEmpty
+                Button {
+                    HapticFeedback.medium()
+                    Task { await performLogin() }
+                } label: {
+                    Text(isLoading ? "登录中..." : "登录 U净")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(
+                            Capsule().fill(
+                                canLogin
+                                    ? AnyShapeStyle(CDSColors.brandGradient)
+                                    : AnyShapeStyle(CDSColors.brand.opacity(0.38))
+                            )
+                        )
+                }
+                .buttonStyle(ScalePressButtonStyle())
+                .disabled(!canLogin)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(CDSColors.brand)
-            .disabled(isLoading || mobile.count < 11 || captcha.isEmpty)
+            .cdsCard(style: app.settings.styleMode, padding: 16)
         }
-        .cdsCard(style: app.settings.styleMode)
     }
 
-    // MARK: - Wallet Bar
+    // MARK: - Apple Music Wallet Hero Banner
 
-    private var walletTopBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("店铺小票余额")
-                    .font(.caption2).foregroundStyle(.secondary)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("¥\(app.ujingData.account.balanceYuanText)")
-                        .font(.title3.bold().monospacedDigit())
-                        .foregroundStyle(CDSColors.brandForeground(scheme))
-                    if !app.ujingData.account.college.isEmpty {
-                        Text(app.ujingData.account.college).font(.caption2).foregroundStyle(.secondary)
+    private var walletHeroBanner: some View {
+        AppleMusicHeroCard(
+            colors: [Color(red: 0.08, green: 0.56, blue: 0.94), Color(red: 0.24, green: 0.36, blue: 0.90)],
+            cornerRadius: 18,
+            padding: 14
+        ) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("店铺小票余额")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.84))
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("¥\(app.ujingData.account.balanceYuanText)")
+                            .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white)
+                        if !app.ujingData.account.college.isEmpty {
+                            Text(app.ujingData.account.college)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Color.white.opacity(0.84))
+                                .lineLimit(1)
+                        }
                     }
                 }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 8) {
+                    Button {
+                        HapticFeedback.light()
+                        Task { await refreshBalance() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.22), in: Circle())
+                    }
+                    .buttonStyle(ScalePressButtonStyle(scale: 0.92))
+
+                    Button {
+                        HapticFeedback.light()
+                        showRecharge = true
+                        Task { await loadRechargeTiers() }
+                    } label: {
+                        Text("充值")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color(red: 0.12, green: 0.44, blue: 0.92))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.white, in: Capsule())
+                    }
+                    .buttonStyle(ScalePressButtonStyle())
+                }
             }
-            Spacer()
-            Button("刷新") { Task { await refreshBalance() } }
-                .font(.caption).buttonStyle(.bordered)
-            Button("充值") {
-                showRecharge = true
-                Task { await loadRechargeTiers() }
-            }
-            .font(.caption.weight(.semibold))
-            .buttonStyle(.borderedProminent)
-            .tint(CDSColors.brand)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(CDSColors.card(scheme))
     }
 
     // MARK: - Unified Orders & Bills Tab
 
     private var ordersTabView: some View {
-        ScrollView {
-            VStack(spacing: 10) {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
                 HStack {
-                    Text("全部消费与充值账单").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("全部消费与充值账单")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CDSColors.inkPrimary(scheme))
                     Spacer()
-                    Button(loadingOrders ? "加载中..." : "刷新账单") {
+                    Button {
+                        HapticFeedback.light()
                         Task { await loadAllOrders() }
+                    } label: {
+                        Text(loadingOrders ? "加载中..." : "刷新账单")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CDSColors.brandForeground(scheme))
                     }
-                    .font(.caption.weight(.semibold))
                     .disabled(loadingOrders)
                 }
 
@@ -190,21 +287,29 @@ struct UJingView: View {
                         actionTitle: "加载账单"
                     ) { Task { await loadAllOrders() } }
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: 10) {
                         ForEach(orders) { o in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
-                                        PillBadge(text: o.category, color: o.category == "充值" ? CDSColors.success : CDSColors.brand)
-                                        Text(o.storeName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        PillBadge(text: o.category, color: o.category == "充值" ? CDSColors.success : CDSColors.brandForeground(scheme))
+                                        Text(o.storeName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(CDSColors.inkPrimary(scheme))
+                                            .lineLimit(1)
                                     }
                                     Text("\(o.createdAt) \(o.detailNote.isEmpty ? "" : "· \(o.detailNote)")")
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .font(.caption2)
+                                        .foregroundStyle(CDSColors.inkSecondary(scheme))
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text(o.amountText).font(.subheadline.bold().monospacedDigit())
-                                    Text(o.statusText).font(.caption2).foregroundStyle(.secondary)
+                                    Text(o.amountText)
+                                        .font(.subheadline.bold().monospacedDigit())
+                                        .foregroundStyle(o.category == "充值" ? CDSColors.success : CDSColors.inkPrimary(scheme))
+                                    Text(o.statusText)
+                                        .font(.caption2)
+                                        .foregroundStyle(CDSColors.inkSecondary(scheme))
                                 }
                             }
                             .cdsCard(style: app.settings.styleMode, padding: 12)
@@ -230,16 +335,20 @@ struct UJingView: View {
                     } else {
                         ForEach(rechargeTiers) { tier in
                             Button {
+                                HapticFeedback.light()
                                 Task { await startRecharge(tier: tier) }
                             } label: {
                                 HStack {
                                     Text(String(format: "¥%.2f", Double(tier.priceFen) / 100.0))
                                         .font(.headline.monospacedDigit())
+                                        .foregroundStyle(CDSColors.inkPrimary(scheme))
                                     if tier.giftFen > 0 {
                                         PillBadge(text: String(format: "送 ¥%.2f", Double(tier.giftFen) / 100.0), color: CDSColors.success)
                                     }
                                     Spacer()
-                                    Text("去支付").font(.caption).foregroundStyle(CDSColors.brand)
+                                    Text("去支付")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(CDSColors.brandForeground(scheme))
                                 }
                             }
                         }
@@ -280,6 +389,7 @@ struct UJingView: View {
             app.ujingData.account = acc
             app.saveUJing()
             await refreshBalance()
+            HapticFeedback.success()
             app.showToast("U净 登录成功")
         } catch {
             app.showToast(error.localizedDescription)

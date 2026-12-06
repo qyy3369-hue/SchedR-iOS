@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct SchedRApp: App {
@@ -29,31 +30,37 @@ private struct RootContainerView: View {
 
     var body: some View {
         ZStack {
-            if !app.settings.welcomeCompleted {
-                WelcomeView()
-            } else if !app.isLoggedIn && !app.settings.guestMode {
-                LoginView()
-            } else {
-                MainTabView()
-            }
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea()
 
-            // Global floating toast
-            if let msg = app.toastMessage {
-                VStack {
-                    Text(msg)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(.black.opacity(0.82), in: Capsule())
-                        .shadow(radius: 8)
-                        .padding(.top, 12)
-                    Spacer()
+            Group {
+                if !app.settings.welcomeCompleted {
+                    WelcomeView()
+                } else if !app.isLoggedIn && !app.settings.guestMode {
+                    LoginView()
+                } else {
+                    MainTabView()
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .animation(.easeOut(duration: 0.22), value: app.toastMessage)
-                .zIndex(999)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            if let msg = app.toastMessage {
+                Text(msg)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.82), in: Capsule())
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
             }
         }
+        .animation(.easeOut(duration: 0.22), value: app.toastMessage)
     }
 }

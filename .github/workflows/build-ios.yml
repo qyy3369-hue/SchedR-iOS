@@ -31,6 +31,8 @@ jobs:
             -sdk iphoneos \
             -arch arm64 \
             -derivedDataPath build/DerivedData \
+            GENERATE_INFOPLIST_FILE=NO \
+            INFOPLIST_KEY_UILaunchScreen_Generation=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -47,6 +49,67 @@ jobs:
           cd build
           zip -r -y SchedR-iOS.ipa Payload
           ls -lh SchedR-iOS.ipa
+
+      - name: Verify Info.plist in compiled IPA
+        run: |
+          set -euo pipefail
+          plutil -p build/Payload/SchedR.app/Info.plist
+          python3 - <<'PY'
+          import plistlib, sys, zipfile
+
+          with zipfile.ZipFile("build/SchedR-iOS.ipa", "r") as zf:
+              plist_bytes = zf.read("Payload/SchedR.app/Info.plist")
+
+          info = plistlib.loads(plist_bytes)
+
+          required_keys = [
+              "UILaunchScreen",
+              "NSAppTransportSecurity",
+              "NSCameraUsageDescription",
+              "NSBluetoothAlwaysUsageDescription",
+              "NSBluetoothPeripheralUsageDescription",
+              "NSLocationWhenInUseUsageDescription",
+              "NSPhotoLibraryUsageDescription",
+              "LSApplicationQueriesSchemes",
+              "CFBundleURLTypes",
+              "UIApplicationSceneManifest",
+              "UISupportedInterfaceOrientations",
+          ]
+
+          missing = [k for k in required_keys if k not in info]
+          if missing:
+              print(f"ERROR: Missing required Info.plist keys in SchedR-iOS.ipa: {missing}", file=sys.stderr)
+              sys.exit(1)
+
+          if not isinstance(info["UILaunchScreen"], dict):
+              print(f"ERROR: UILaunchScreen must be a dict, got: {type(info['UILaunchScreen'])}", file=sys.stderr)
+              sys.exit(1)
+
+          if not info["NSAppTransportSecurity"].get("NSAllowsArbitraryLoads", False):
+              print("ERROR: NSAppTransportSecurity.NSAllowsArbitraryLoads must be true", file=sys.stderr)
+              sys.exit(1)
+
+          if info.get("UIDeviceFamily") != [1]:
+              print(f"ERROR: Expected UIDeviceFamily == [1] (iPhone-only), got: {info.get('UIDeviceFamily')}", file=sys.stderr)
+              sys.exit(1)
+
+          for str_key in [
+              "NSCameraUsageDescription",
+              "NSBluetoothAlwaysUsageDescription",
+              "NSBluetoothPeripheralUsageDescription",
+              "NSLocationWhenInUseUsageDescription",
+              "NSPhotoLibraryUsageDescription",
+          ]:
+              if not isinstance(info[str_key], str) or not info[str_key].strip():
+                  print(f"ERROR: {str_key} must be a non-empty string", file=sys.stderr)
+                  sys.exit(1)
+
+          if not info["LSApplicationQueriesSchemes"] or not info["CFBundleURLTypes"]:
+              print("ERROR: LSApplicationQueriesSchemes and CFBundleURLTypes must be non-empty", file=sys.stderr)
+              sys.exit(1)
+
+          print("OK: All required Info.plist keys and iPhone-only UIDeviceFamily=[1] verified in SchedR-iOS.ipa.")
+          PY
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
