@@ -82,13 +82,11 @@ final class URPClient {
         code == 502 || code == 503 || code == 504
     }
 
-    private static func isFallbackTransportError(_ error: Error) -> Bool {
-        if error is URPError { return false }
-        let ns = error as NSError
-        if ns.domain == NSURLErrorDomain {
-            return ns.code != NSURLErrorCancelled
+    private static func propagateCancellation(_ error: Error) throws {
+        try Task.checkCancellation()
+        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+            throw CancellationError()
         }
-        return true
     }
 
     /// Sends a request against `self.baseURL`. On HTTP 502/503/504 or transport/TLS error,
@@ -100,6 +98,7 @@ final class URPClient {
         clearJarOnRetry: Bool = false,
         buildRequest: (String) throws -> URLRequest
     ) async throws -> (Data, HTTPURLResponse) {
+        try Task.checkCancellation()
         let primaryBase = self.baseURL
         let primaryReq = try buildRequest(primaryBase)
         var primaryError: Error?
@@ -107,12 +106,14 @@ final class URPClient {
 
         do {
             let (data, http) = try await HTTPHelper.send(primaryReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
+            try Task.checkCancellation()
             if !Self.isFallbackHTTPStatus(http.statusCode) {
                 return (data, http)
             }
             primaryResult = (data, http)
         } catch {
-            guard Self.isFallbackTransportError(error) else { throw error }
+            try Self.propagateCancellation(error)
+            if error is URPError { throw error }
             primaryError = error
         }
 
@@ -128,12 +129,14 @@ final class URPClient {
         let fallbackReq = try buildRequest(fallbackBase)
         do {
             let (data, http) = try await HTTPHelper.send(fallbackReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
+            try Task.checkCancellation()
             if !Self.isFallbackHTTPStatus(http.statusCode) {
                 self.baseURL = fallbackBase
                 return (data, http)
             }
             return primaryResult ?? (data, http)
         } catch {
+            try Self.propagateCancellation(error)
             if let res = primaryResult { return res }
             throw primaryError ?? error
         }
@@ -260,7 +263,7 @@ final class URPClient {
                 try await login(account: account, password: password, captcha: guess, tokenValue: challenge.tokenValue)
                 try Task.checkCancellation()
                 onProgress?("验证登录会话...")
-                if await isSessionAlive() {
+                if try await isSessionAlive() {
                     return
                 }
                 lastError = URPError.needLogin
@@ -278,8 +281,8 @@ final class URPClient {
         throw lastError
     }
 
-    func isSessionAlive() async -> Bool {
-        guard let (data, http) = try? await sendWithSchemeFallback(allowRedirects: false, timeout: 15, buildRequest: { base in
+    func isSessionAlive() async throws -> Bool {
+        let (data, http) = try await sendWithSchemeFallback(allowRedirects: false, timeout: 15) { base in
             guard let url = URL(string: "\(base)/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback") else {
                 throw URPError.invalidURL
             }
@@ -288,13 +291,13 @@ final class URPClient {
             req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
             req.setValue("\(base)/student/courseSelect/thisSemesterCurriculum/index", forHTTPHeaderField: "Referer")
             return req
-        }),
-              http.statusCode == 200,
-              let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              text.hasPrefix("{") else {
-            return false
         }
-        return true
+        if Self.isFallbackHTTPStatus(http.statusCode) {
+            throw URPError.network("教务系统暂时不可用（HTTP \(http.statusCode)）")
+        }
+        guard http.statusCode == 200,
+              let text = String(data: data, encoding: .utf8) else { return false }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{")
     }
 
     // MARK: - Remote OCR Client (`captcha_ocr.py` + `ocr_probe.py`)

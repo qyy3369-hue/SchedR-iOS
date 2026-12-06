@@ -100,11 +100,9 @@ struct ScheduleView: View {
                     }
                     Menu {
                         Button {
-                            Task {
-                                do { try await app.syncScheduleFromURP() }
-                                catch { app.showToast(error.localizedDescription) }
-                            }
+                            Task { await app.syncScheduleFromURP() }
                         } label: { Label("从天工大教务同步课表", systemImage: "arrow.clockwise") }
+                        .disabled(app.isSyncingURP)
 
                         Button { showTermSettings = true } label: { Label("学期起始与节次时间", systemImage: "slider.horizontal.3") }
                         Button { showChanges = true } label: { Label("课表异动记录 (\(app.changes.count))", systemImage: "clock.arrow.circlepath") }

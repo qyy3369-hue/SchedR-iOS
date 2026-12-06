@@ -51,7 +51,7 @@ final class AppState: ObservableObject {
     @Published var profilePath: [AppRoute] = []
     @Published var showToolsSheet: Bool = false
     @Published var selectedWeek: Int = 1
-    @Published var isSyncingURP: Bool = false
+    @Published private(set) var isSyncingURP: Bool = false
     @Published var toastMessage: String? = nil
     @Published var pendingUpdate: UpdateInfo? = nil
 
@@ -72,6 +72,7 @@ final class AppState: ObservableObject {
 
     private var cachedURPClient: URPClient?
     private var cachedURPBaseURL: String = ""
+    private var scheduleSyncTask: Task<Void, Never>?
 
     var urpClient: URPClient {
         let normalized = URPClient.normalizeBaseURL(settings.baseUrl)
@@ -302,7 +303,9 @@ final class AppState: ObservableObject {
 
     func ensureURPSession() async throws {
         let client = urpClient
-        if await client.isSessionAlive() {
+        let sessionAlive = try await client.isSessionAlive()
+        try Task.checkCancellation()
+        if sessionAlive {
             syncURPBaseURLIfNeeded(from: client)
             return
         }
@@ -316,18 +319,47 @@ final class AppState: ObservableObject {
             ocrBase: settings.ocrBaseUrl,
             ocrToken: settings.ocrToken
         )
+        try Task.checkCancellation()
         syncURPBaseURLIfNeeded(from: client)
     }
 
-    func syncScheduleFromURP() async throws {
+    func syncScheduleFromURP() async {
+        if let scheduleSyncTask {
+            await scheduleSyncTask.value
+            return
+        }
+        let account = settings.account
+        guard !account.isEmpty else {
+            showToast("请先登录教务系统，再同步课表")
+            return
+        }
+
         isSyncingURP = true
-        defer { isSyncingURP = false }
-        let client = urpClient
-        try await ensureURPSession()
-        let fetched = try await client.fetchSchedule(account: settings.account)
-        syncURPBaseURLIfNeeded(from: client)
-        saveSchedule(fetched)
-        showToast("课表已同步，共 \(fetched.courses.count) 条排课")
+        // Own the sync here so leaving the refresh view doesn't cancel the request.
+        let task = Task {
+            defer {
+                isSyncingURP = false
+                scheduleSyncTask = nil
+            }
+            let client = urpClient
+            do {
+                try await ensureURPSession()
+                let fetched = try await client.fetchSchedule(account: account)
+                try Task.checkCancellation()
+                guard settings.account == account, urpClient === client else { return }
+                syncURPBaseURLIfNeeded(from: client)
+                saveSchedule(fetched)
+                showToast("课表已同步，共 \(fetched.courses.count) 条排课")
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled {
+                    showToast(error.localizedDescription)
+                }
+            }
+        }
+        scheduleSyncTask = task
+        await task.value
     }
 
     func syncScoresFromURP() async throws {
@@ -355,6 +387,7 @@ final class AppState: ObservableObject {
     }
 
     func logoutURP() {
+        scheduleSyncTask?.cancel()
         urpClient.jar.clear()
         KeychainStore.delete(forKey: "urp_password")
         settings.account = ""

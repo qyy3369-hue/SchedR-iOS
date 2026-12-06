@@ -61,11 +61,7 @@ struct AgendaView: View {
                 .padding(.bottom, 20)
             }
             .refreshable {
-                do {
-                    try await app.syncScheduleFromURP()
-                } catch {
-                    app.showToast(error.localizedDescription)
-                }
+                await app.syncScheduleFromURP()
             }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("日程")
@@ -82,13 +78,7 @@ struct AgendaView: View {
 
                     Button {
                         HapticFeedback.light()
-                        Task {
-                            do {
-                                try await app.syncScheduleFromURP()
-                            } catch {
-                                app.showToast(error.localizedDescription)
-                            }
-                        }
+                        Task { await app.syncScheduleFromURP() }
                     } label: {
                         if app.isSyncingURP {
                             ProgressView()
@@ -96,6 +86,7 @@ struct AgendaView: View {
                             Image(systemName: "arrow.clockwise")
                         }
                     }
+                    .disabled(app.isSyncingURP)
                     .accessibilityLabel("同步课表")
                 }
             }
