@@ -144,9 +144,9 @@ struct CDSCardModifier: ViewModifier {
                     .stroke(CDSColors.hairline(scheme), lineWidth: 0.5)
             )
             .shadow(
-                color: Color.black.opacity(scheme == .dark ? 0.28 : 0.045),
-                radius: scheme == .dark ? 8 : 10,
-                y: scheme == .dark ? 3 : 4
+                color: Color.black.opacity(scheme == .dark ? 0.18 : 0.03),
+                radius: 8,
+                y: 3
             )
     }
 }

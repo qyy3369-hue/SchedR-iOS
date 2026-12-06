@@ -10,7 +10,10 @@ struct SeatView: View {
     @State private var selectedRoom: SeatRoom? = nil
     @State private var slots: [SeatSlot] = []
     @State private var seatNums: [String] = []
-    @State private var usedSeats: Set<String> = []
+    @State private var usedSeats: Set<String>?
+    @State private var availability: SeatDayAvailability?
+    @State private var detailRequest = UUID()
+    @State private var seatDetails: SeatDetails?
     @State private var startSlotIdx: Int = 0
     @State private var endSlotIdx: Int = 1
     @State private var selectedSeat: String = ""
@@ -23,8 +26,17 @@ struct SeatView: View {
     @State private var scanSignType: Int = 1
     @State private var signInWebItem: WebURLItem? = nil
 
+    private struct SeatDetails: Identifiable {
+        let id: String
+        let room: String
+        let day: String
+        let windows: [SeatSlot]?
+    }
+
     private var targetDayISO: String {
-        let dt = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = DateFormatters.isoDay.timeZone
+        let dt = calendar.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date()
         return DateFormatters.isoDay.string(from: dt)
     }
 
@@ -111,6 +123,38 @@ struct SeatView: View {
         .sheet(item: $signInWebItem) { item in
             CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
         }
+        .sheet(item: $seatDetails) { details in
+            NavigationStack {
+                List {
+                    Section {
+                        if let windows = details.windows {
+                            if windows.isEmpty {
+                                Text("当天暂无可用时段").foregroundStyle(.secondary)
+                            }
+                            ForEach(windows) { window in
+                                Label("\(window.startTime) – \(window.endTime)", systemImage: "clock")
+                                    .monospacedDigit()
+                            }
+                        } else {
+                            Text("暂时无法确认可用时间，请刷新场馆后重试。")
+                                .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("\(details.day) · 可用时间")
+                    } footer: {
+                        Text(details.room)
+                    }
+                }
+                .navigationTitle("\(details.id) 号座")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { seatDetails = nil }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showConfigSheet) {
             NavigationStack {
                 Form {
@@ -150,7 +194,10 @@ struct SeatView: View {
                     Text("明天").tag(1)
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: dayOffset) { _ in Task { await loadRooms() } }
+                .onChange(of: dayOffset) { _ in
+                    clearRoomDetail()
+                    Task { await loadRooms() }
+                }
                 Text(targetDayISO).font(.caption).foregroundStyle(.secondary)
             }
 
@@ -166,6 +213,7 @@ struct SeatView: View {
                             HStack(spacing: 4) {
                                 Button {
                                     selectedRoom = r
+                                    clearRoomDetail()
                                     Task { await loadRoomDetail(r) }
                                 } label: {
                                     Text(r.name).font(.caption.weight(sel ? .bold : .medium))
@@ -216,25 +264,37 @@ struct SeatView: View {
                     // Seat Grid
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("座位图（共 \(seatNums.count) 座，已占用 \(usedSeats.count) 座）")
+                            Text("座位图 · \(seatNums.count) 座")
                                 .font(.subheadline.weight(.semibold))
                             Spacer()
                             if !selectedSeat.isEmpty {
                                 PillBadge(text: "已选 \(selectedSeat)", color: CDSColors.brand)
                             }
                         }
+                        if let usedSeats {
+                            Text("所选时段已占用 \(usedSeats.count) 座 · 点座位查看全天时段")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else if !seatNums.isEmpty {
+                            Text("点座位查看全天时段")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
 
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 6) {
                             ForEach(seatNums, id: \.self) { num in
-                                let occupied = usedSeats.contains(num)
+                                let occupied = usedSeats?.contains(num) == true
                                 let sel = selectedSeat == num
                                 Button {
-                                    if !occupied { selectedSeat = num }
+                                    selectedSeat = num
+                                    seatDetails = SeatDetails(
+                                        id: num, room: room.name, day: targetDayISO,
+                                        windows: availability?.availableWindows(
+                                            seatNum: num, nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+                                        )
+                                    )
                                 } label: {
                                     Text(num)
                                         .font(.caption2.monospacedDigit().weight(sel ? .bold : .medium))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 8)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
                                         .foregroundStyle(occupied ? .secondary : (sel ? .white : CDSColors.inkPrimary(scheme)))
                                         .background(
                                             occupied ? Color.secondary.opacity(0.18) : (sel ? CDSColors.brand : CDSColors.canvas(scheme)),
@@ -242,13 +302,15 @@ struct SeatView: View {
                                         )
                                 }
                                 .buttonStyle(.plain)
-                                .disabled(occupied)
+                                .accessibilityLabel("\(num) 号座")
+                                .accessibilityHint("查看当天可用时间")
                             }
                         }
                     }
                     .cdsCard(style: app.settings.styleMode)
 
-                    if !selectedSeat.isEmpty, startSlotIdx < slots.count, endSlotIdx < slots.count {
+                    if !selectedSeat.isEmpty, usedSeats?.contains(selectedSeat) == false,
+                       startSlotIdx < slots.count, endSlotIdx < slots.count {
                         let st = slots[startSlotIdx].startTime
                         let et = slots[endSlotIdx].endTime
                         Button {
@@ -336,13 +398,17 @@ struct SeatView: View {
     // MARK: - Actions
 
     private func loadRooms() async {
+        let day = targetDayISO
         isLoading = true
         defer { isLoading = false }
         do {
-            rooms = try await SeatClient.shared.fetchRooms(day: targetDayISO, config: app.chaoxingData.seatConfig)
-            if selectedRoom == nil, let first = sortedRooms.first {
-                selectedRoom = first
-                await loadRoomDetail(first)
+            let fetched = try await SeatClient.shared.fetchRooms(day: day, config: app.chaoxingData.seatConfig)
+            guard day == targetDayISO else { return }
+            rooms = fetched
+            selectedRoom = fetched.first { $0.id == selectedRoom?.id } ?? sortedRooms.first
+            clearRoomDetail()
+            if let selectedRoom {
+                await loadRoomDetail(selectedRoom)
             }
         } catch {
             app.showToast(error.localizedDescription)
@@ -350,30 +416,51 @@ struct SeatView: View {
     }
 
     private func loadRoomDetail(_ room: SeatRoom) async {
+        let day = targetDayISO
+        let request = UUID()
+        detailRequest = request
         isLoading = true
-        defer { isLoading = false }
+        defer { if detailRequest == request { isLoading = false } }
         do {
-            let res = try await SeatClient.shared.fetchRoomSlotsAndSeats(roomId: room.id, day: targetDayISO, config: app.chaoxingData.seatConfig)
-            slots = res.slots
+            let res = try await SeatClient.shared.fetchRoomSlotsAndSeats(roomId: room.id, day: day, config: app.chaoxingData.seatConfig)
+            guard detailRequest == request, day == targetDayISO, selectedRoom?.id == room.id else { return }
+            availability = res.availability
+            slots = res.availability.slots
             seatNums = res.seatNums
             startSlotIdx = 0
             endSlotIdx = min(max(0, slots.count - 1), 3)
-            selectedSeat = ""
             await refreshUsedSeats(room)
         } catch {
-            app.showToast(error.localizedDescription)
+            if detailRequest == request, !Task.isCancelled { app.showToast(error.localizedDescription) }
         }
+    }
+
+    private func clearRoomDetail() {
+        detailRequest = UUID()
+        slots = []
+        seatNums = []
+        usedSeats = nil
+        availability = nil
+        selectedSeat = ""
     }
 
     private func refreshUsedSeats(_ room: SeatRoom) async {
         guard startSlotIdx < slots.count, endSlotIdx < slots.count else { return }
-        usedSeats = await SeatClient.shared.fetchUsedSeats(
+        let day = targetDayISO
+        let request = detailRequest
+        let start = startSlotIdx
+        let end = endSlotIdx
+        usedSeats = nil
+        let occupied = await SeatClient.shared.fetchUsedSeats(
             roomId: room.id,
-            day: targetDayISO,
-            startTime: slots[startSlotIdx].startTime,
-            endTime: slots[endSlotIdx].endTime,
+            day: day,
+            startTime: slots[start].startTime,
+            endTime: slots[end].endTime,
             config: app.chaoxingData.seatConfig
         )
+        guard detailRequest == request, day == targetDayISO, selectedRoom?.id == room.id,
+              start == startSlotIdx, end == endSlotIdx else { return }
+        usedSeats = occupied
     }
 
     private func submitReserve(room: SeatRoom, start: String, end: String) async {

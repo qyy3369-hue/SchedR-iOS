@@ -133,6 +133,35 @@ struct SeatSlot: Hashable, Identifiable {
     var id: String { "\(startTime)-\(endTime)" }
 }
 
+struct SeatDayAvailability {
+    let slots: [SeatSlot]
+    let dayStartMs: Int64
+    let occupied: [Int: [Range<Int64>]]?
+
+    func availableWindows(seatNum: String, nowMs: Int64) -> [SeatSlot]? {
+        guard let seat = Int(seatNum), let occupied else { return nil }
+        let reservations = occupied[seat, default: []]
+        var windows: [SeatSlot] = []
+        for slot in slots {
+            guard let start = timestamp(slot.startTime), let end = timestamp(slot.endTime),
+                  start >= nowMs, start < end,
+                  !reservations.contains(where: { $0.overlaps(start..<end) }) else { continue }
+            if windows.last?.endTime == slot.startTime {
+                windows[windows.count - 1].endTime = slot.endTime
+            } else {
+                windows.append(slot)
+            }
+        }
+        return windows
+    }
+
+    private func timestamp(_ time: String) -> Int64? {
+        let parts = time.split(separator: ":").compactMap { Int64($0) }
+        guard parts.count == 2 else { return nil }
+        return dayStartMs + (parts[0] * 60 + parts[1]) * 60_000
+    }
+}
+
 struct SeatReserveRecord: Codable, Hashable, Identifiable {
     var id: String
     var seatNum: String

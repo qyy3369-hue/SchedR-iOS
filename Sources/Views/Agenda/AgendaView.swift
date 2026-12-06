@@ -438,7 +438,7 @@ struct AgendaView: View {
     ) -> some View {
         NavigationLink(value: route) {
             ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous)
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
 
                 RadialGradient(
@@ -447,7 +447,7 @@ struct AgendaView: View {
                     startRadius: 4,
                     endRadius: 110
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -486,7 +486,7 @@ struct AgendaView: View {
             }
             .frame(width: 162, height: 132)
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous)
                     .stroke(Color.white.opacity(0.24), lineWidth: 0.5)
             )
             .shadow(color: (colors.first ?? CDSColors.brand).opacity(0.24), radius: 10, y: 5)
