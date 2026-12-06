@@ -1,5 +1,6 @@
 import Foundation
 import BackgroundTasks
+import WidgetKit
 
 extension AppState {
     static let courseRefreshTaskID = "com.schedule.rachelding.ios.course-refresh"
@@ -35,7 +36,7 @@ extension AppState {
     func chooseCourseCalendar(_ choice: CourseCalendarChoice) {
         settings.courseCalendarID = choice.id
         saveSettings()
-        scheduleCourseRefresh()
+        scheduleCampusRefresh()
         showCourseCalendarPicker = false
         if courseCalendarError == nil { showToast("已连接「\(choice.title)」日历") }
     }
@@ -44,21 +45,24 @@ extension AppState {
         settings.courseCalendarID = nil
         calendarCourses = nil
         courseCalendarError = nil
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.courseRefreshTaskID)
+        if !campusEventStore.canRead(.reminder) {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.courseRefreshTaskID)
+        }
         saveSettings()
         showCourseCalendarPicker = false
     }
 
-    func scheduleCourseRefresh() {
-        guard usesCourseCalendar, campusEventStore.canRead(.event) else { return }
+    func scheduleCampusRefresh() {
+        guard (usesCourseCalendar && campusEventStore.canRead(.event)) || campusEventStore.canRead(.reminder) else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.courseRefreshTaskID)
         request.earliestBeginDate = Date().addingTimeInterval(30 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
 
-    func refreshCoursesInBackground() {
-        scheduleCourseRefresh()
+    func refreshCampusInBackground() async {
+        scheduleCampusRefresh()
         syncCourseCalendar()
+        await refreshExamReminders(interactive: false)
     }
 
     @discardableResult
@@ -106,6 +110,8 @@ extension AppState {
             } else {
                 guard campusEventStore.canRead(.reminder) else {
                     examReminders = []
+                    hasResolvedExamReminders = true
+                    publishExamWidget()
                     return
                 }
             }
@@ -113,11 +119,36 @@ extension AppState {
             guard campusEventStore.canRead(.reminder) else { throw CampusSourceError.remindersPermission }
             examReminders = items
             examReminderError = nil
+            hasResolvedExamReminders = true
+            publishExamWidget()
             if interactive { showToast("已同步「考试」中的 \(items.count) 项提醒") }
         } catch {
-            if let error = error as? CampusSourceError,
-               error != .remindersUnavailable { examReminders = [] }
             examReminderError = error.localizedDescription
+            if let sourceError = error as? CampusSourceError, sourceError != .remindersUnavailable {
+                examReminders = []
+                hasResolvedExamReminders = true
+                publishExamWidget()
+            }
+        }
+    }
+
+    func publishExamWidget() {
+        guard hasResolvedExamReminders else { return }
+        let now = Date()
+        let today = Calendar.current.startOfDay(for: now)
+        let exams = ExamCountdown.merge(reminders: examReminders, official: examsSnapshot.items, today: now)
+            .compactMap { exam -> WidgetExam? in
+                guard let date = exam.date, date >= today else { return nil }
+                return WidgetExam(title: exam.title, date: date)
+            }
+        let needsSync = !campusEventStore.canRead(.reminder) || examReminderError == CampusSourceError.examListMissing.localizedDescription
+        let snapshot = ExamWidgetSnapshot(exams: exams, showsSyncPrompt: needsSync)
+        do {
+            if try WidgetStorage.write(snapshot, to: ExamWidgetSnapshot.url) {
+                WidgetCenter.shared.reloadTimelines(ofKind: ExamWidgetSnapshot.kind)
+            }
+        } catch {
+            NSLog("SchedR: could not update the exam countdown widget: %@", error.localizedDescription)
         }
     }
 }

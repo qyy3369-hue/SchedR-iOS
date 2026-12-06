@@ -4,6 +4,7 @@ import UIKit
 struct MainTabView: View {
     @EnvironmentObject private var app: AppState
     @State private var showWidgetSchedule = false
+    @State private var showWidgetStudy = false
 
     private var visibleTabs: [TabItemID] {
         let v = app.settings.bottomBar.visible
@@ -22,6 +23,16 @@ struct MainTabView: View {
         }
         .tint(CDSColors.brand)
         .onOpenURL { url in
+            if url == ExamWidgetSnapshot.launchURL {
+                app.studyPath.removeAll()
+                app.studySubTab = 1
+                if visibleTabs.contains(.study) {
+                    app.selectedTab = .study
+                } else {
+                    showWidgetStudy = true
+                }
+                return
+            }
             guard url == NextClassSnapshot.launchURL else { return }
             let date = NextClassSnapshot.read()?.nextClass(at: Date())?.startsAt ?? Date()
             let term = app.currentTerm
@@ -36,6 +47,9 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $showWidgetSchedule) {
             ScheduleView()
+        }
+        .sheet(isPresented: $showWidgetStudy) {
+            StudyView()
         }
         .sheet(isPresented: $app.showToolsSheet) {
             QuickToolsDrawerSheet()

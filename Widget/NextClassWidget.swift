@@ -36,7 +36,6 @@ private struct NextClassProvider: TimelineProvider {
     }
 }
 
-@main
 struct NextClassWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: NextClassSnapshot.widgetKind, provider: NextClassProvider()) { entry in

@@ -43,7 +43,7 @@ struct ExamCountdown: Identifiable {
     let isReminder: Bool
 
     func days(from now: Date, calendar: Calendar = .current) -> Int? {
-        date.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: $0)).day }
+        date.flatMap { WidgetExam.days(to: $0, from: now, calendar: calendar) }
     }
 
     static func merge(reminders: [ExamReminder], official: [ExamItem], today: Date, calendar: Calendar = .current) -> [Self] {

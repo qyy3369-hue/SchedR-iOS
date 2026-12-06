@@ -23,23 +23,25 @@ struct SchedRApp: App {
                 .task {
                     await appState.onAppLaunch()
                 }
+                .task {
+                    await appState.refreshExamReminders(interactive: false)
+                }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         appState.syncCourseCalendar()
-                        if appState.selectedTab == .study && appState.studySubTab == 1 {
-                            Task { await appState.refreshExamReminders(interactive: false) }
-                        }
+                        Task { await appState.refreshExamReminders(interactive: false) }
                     } else if phase == .background {
-                        appState.scheduleCourseRefresh()
+                        appState.scheduleCampusRefresh()
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                     guard scenePhase == .active else { return }
                     appState.syncCourseCalendar()
+                    Task { await appState.refreshExamReminders(interactive: false) }
                 }
         }
         .backgroundTask(.appRefresh(AppState.courseRefreshTaskID)) {
-            await appState.refreshCoursesInBackground()
+            await appState.refreshCampusInBackground()
         }
     }
 }

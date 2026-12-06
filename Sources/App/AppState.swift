@@ -47,7 +47,9 @@ final class AppState: ObservableObject {
     @Published var courseNotes: [CourseNote]
     @Published var studyNotes: [StudyNote]
     @Published var scoresSnapshot: ScoresSnapshot
-    @Published var examsSnapshot: ExamsSnapshot
+    @Published var examsSnapshot: ExamsSnapshot {
+        didSet { publishExamWidget() }
+    }
     @Published var calendarCourses: CachedSchedule?
     @Published var courseCalendarChoices: [CourseCalendarChoice] = []
     @Published var courseCalendarError: String?
@@ -55,6 +57,7 @@ final class AppState: ObservableObject {
     @Published var examReminders: [ExamReminder] = []
     @Published var examReminderError: String?
     @Published var refreshingExamReminders = false
+    var hasResolvedExamReminders = false
     let campusEventStore = CampusEventStore()
     @Published var holidays: [HolidayDay]
     @Published var weather: WeatherNow?

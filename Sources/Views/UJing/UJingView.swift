@@ -5,7 +5,7 @@ struct UJingView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
 
-    @State private var subTab = 0 // 0=洗衣, 1=饮水, 2=洗浴, 3=吹风, 4=账单
+    @State private var subTab = 0
     @State private var mobile = ""
     @State private var captcha = ""
     @State private var countdown = 0
@@ -15,7 +15,7 @@ struct UJingView: View {
     @State private var orders: [UJingUnifiedOrder] = []
     @State private var loadingOrders = false
 
-    private let subTabTitles = ["洗衣", "饮水", "洗浴", "吹风", "账单"]
+    private let subTabTitles = ["饮水", "洗衣", "洗浴", "吹风", "账单"]
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -46,8 +46,8 @@ struct UJingView: View {
 
                     Group {
                         switch subTab {
-                        case 0: UJingWasherTabView()
-                        case 1: UJingWaterTabView()
+                        case 0: UJingWaterTabView()
+                        case 1: UJingWasherTabView()
                         case 2: UJingShowerTabView()
                         case 3: UJingDryerTabView()
                         default: ordersTabView

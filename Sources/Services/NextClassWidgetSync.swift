@@ -3,12 +3,11 @@ import WidgetKit
 
 enum NextClassWidgetSync {
     static func publish(settings: AppSettings, schedule: CachedSchedule?, adjustments: [CourseAdjustment]) {
-        guard let url = NextClassSnapshot.storageURL() else { return }
         let snapshot = makeSnapshot(settings: settings, schedule: schedule, adjustments: adjustments)
-        guard snapshot != NextClassSnapshot.read(from: url) else { return }
         do {
-            try JSONEncoder().encode(snapshot).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            WidgetCenter.shared.reloadTimelines(ofKind: NextClassSnapshot.widgetKind)
+            if try WidgetStorage.write(snapshot, to: NextClassSnapshot.storageURL()) {
+                WidgetCenter.shared.reloadTimelines(ofKind: NextClassSnapshot.widgetKind)
+            }
         } catch {
             NSLog("SchedR: could not update the next class widget data: %@", error.localizedDescription)
         }
