@@ -33,6 +33,15 @@
       },
       "versions": [
         {
+          "version": "1.0.15",
+          "buildVersion": "15",
+          "date": "2026-12-06T10:14:41Z",
+          "localizedDescription": "简化饮水机说明，支持长按重命名",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.15/SchedR-iOS.ipa",
+          "size": 2563758,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.14",
           "buildVersion": "14",
           "date": "2026-12-06T09:07:03Z",
