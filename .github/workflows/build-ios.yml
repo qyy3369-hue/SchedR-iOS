@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-ipa:
     runs-on: macos-15
@@ -64,7 +68,7 @@ jobs:
           set -euo pipefail
           plutil -p build/Payload/SchedR.app/Info.plist
           python3 - <<'PY'
-          import os, plistlib, sys, zipfile
+          import json, os, plistlib, sys, zipfile
 
           with zipfile.ZipFile("build/SchedR-iOS.ipa", "r") as zf:
               plist_bytes = zf.read("Payload/SchedR.app/Info.plist")
@@ -133,7 +137,26 @@ jobs:
               print(f"ERROR: LSApplicationQueriesSchemes (must include 'sidestore') and CFBundleURLTypes must be non-empty; got {schemes}", file=sys.stderr)
               sys.exit(1)
 
-          print(f"OK: Verified v{expected_version} ({expected_build}), all required Info.plist keys, 'sidestore' scheme, and UIDeviceFamily=[1] in SchedR-iOS.ipa.")
+          with open("source.json", "r", encoding="utf-8") as sf:
+              source = json.load(sf)
+
+          if not source.get("identifier"):
+              print("ERROR: source.json is missing top-level 'identifier'", file=sys.stderr)
+              sys.exit(1)
+
+          source_app = source["apps"][0]
+          if source_app.get("bundleIdentifier") != info.get("CFBundleIdentifier"):
+              print(f"ERROR: source.json bundleIdentifier mismatch: {source_app.get('bundleIdentifier')} vs {info.get('CFBundleIdentifier')}", file=sys.stderr)
+              sys.exit(1)
+
+          source_privacy = source_app.get("appPermissions", {}).get("privacy", {})
+          plist_usage = {k: v for k, v in info.items() if k.startswith("NS") and k.endswith("UsageDescription")}
+          for k, v in plist_usage.items():
+              if source_privacy.get(k) != v:
+                  print(f"ERROR: SideStore source.json privacy mismatch for {k}: source={source_privacy.get(k)!r} vs plist={v!r}", file=sys.stderr)
+                  sys.exit(1)
+
+          print(f"OK: Verified v{expected_version} ({expected_build}), all required Info.plist keys, SideStore privacy parity ({len(plist_usage)} keys), 'sidestore' scheme, and UIDeviceFamily=[1] in SchedR-iOS.ipa.")
           PY
 
       - name: Upload IPA Artifact
@@ -168,6 +191,9 @@ jobs:
           set -euo pipefail
           # Restore any formatting diff XcodeGen made to tracked Info.plist before rebasing
           git checkout -- Resources/Info.plist
+          # Defense-in-depth: pull latest remote source.json before prepending this build
+          git fetch origin main
+          git checkout origin/main -- source.json
 
           python3 - <<'PY'
           import json, os, subprocess

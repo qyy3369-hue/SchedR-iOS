@@ -1,5 +1,6 @@
 {
   "name": "SchedR iOS 软件源",
+  "identifier": "com.schedule.rachelding.source",
   "subtitle": "天津工业大学校园助手 · iOS 原生版",
   "description": "基于开源项目 SchedR 移植的纯原生 SwiftUI 天津工业大学校园助手，支持 URP 课表/成绩/考试、宿舍双电费、学习通作业与座位预约、U净校园生活及蓝牙吹风。",
   "iconURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
@@ -25,6 +26,7 @@
         "privacy": {
           "NSCameraUsageDescription": "用于扫描座位签到码、U净洗衣机/饮水机/吹风机设备二维码",
           "NSBluetoothAlwaysUsageDescription": "用于通过蓝牙直连并启动 U净 宿舍吹风机",
+          "NSBluetoothPeripheralUsageDescription": "用于连接 U净 蓝牙吹风机设备",
           "NSLocationWhenInUseUsageDescription": "用于获取当前位置天气与附近 U净 洗衣房距离",
           "NSPhotoLibraryUsageDescription": "用于在课程笔记、学习笔记和学习通作业中添加图片"
         }
