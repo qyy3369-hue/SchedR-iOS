@@ -3,7 +3,6 @@ import SwiftUI
 struct SeatView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var tab = 0 // 0=选座预约, 1=我的预约
     @State private var dayOffset = 0 // 0=今天, 1=明天
@@ -39,104 +38,101 @@ struct SeatView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("模式", selection: $tab) {
-                    Text("选座预约").tag(0)
-                    Text("我的预约 (\(myReserves.count))").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+        VStack(spacing: 0) {
+            Picker("模式", selection: $tab) {
+                Text("选座预约").tag(0)
+                Text("我的预约 (\(myReserves.count))").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
 
-                if !app.chaoxingData.loggedIn {
-                    EmptyStateCard(
-                        icon: "person.badge.key",
-                        title: "请先登录学习通",
-                        subtitle: "座位预约复用学习通登录会话，请先登录学习通账号",
-                        actionTitle: "去登录学习通"
-                    ) {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            app.activeOverlay = .chaoxing
+            if !app.chaoxingData.loggedIn {
+                EmptyStateCard(
+                    icon: "person.badge.key",
+                    title: "请先登录学习通",
+                    subtitle: "座位预约复用学习通登录会话，请先登录学习通账号",
+                    actionTitle: "去登录学习通"
+                ) {
+                    app.pushRoute(.chaoxing)
+                }
+                .padding()
+                Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if tab == 0 {
+                            bookingSection
+                        } else {
+                            myReservesSection
                         }
                     }
-                    .padding()
-                    Spacer()
+                    .padding(16)
+                }
+                .refreshable {
+                    if tab == 0 { await loadRooms() } else { await loadMyReserves() }
+                }
+            }
+        }
+        .background(CDSColors.canvas(scheme).ignoresSafeArea())
+        .navigationTitle("座位预约")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { showConfigSheet = true } label: { Image(systemName: "gearshape") }
+                Button {
+                    Task {
+                        if tab == 0 { await loadRooms() } else { await loadMyReserves() }
+                    }
+                } label: {
+                    if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                }
+            }
+        }
+        .task {
+            if app.chaoxingData.loggedIn {
+                await loadRooms()
+                await loadMyReserves()
+            }
+        }
+        .sheet(item: $scanTargetReserve) { rec in
+            QRScannerSheet(title: scanSignType == 1 ? "扫描桌上座位码签到" : "扫描桌上座位码回座") { code in
+                if let url = SeatClient.buildSignInURL(scannedRaw: code, reserve: rec, signType: scanSignType) {
+                    signInWebItem = WebURLItem(
+                        title: scanSignType == 1 ? "座位签到" : "扫回座位",
+                        url: url,
+                        cookies: ChaoxingClient.shared.jar.allHTTPCookies()
+                    )
                 } else {
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            if tab == 0 {
-                                bookingSection
-                            } else {
-                                myReservesSection
-                            }
-                        }
-                        .padding(16)
-                    }
+                    app.showToast("未识别到有效的学习通座位签到码")
                 }
             }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
-            .navigationTitle("座位预约")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button { showConfigSheet = true } label: { Image(systemName: "gearshape") }
-                    Button {
-                        Task {
-                            if tab == 0 { await loadRooms() } else { await loadMyReserves() }
-                        }
-                    } label: {
-                        if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+        }
+        .sheet(item: $signInWebItem) { item in
+            CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
+        }
+        .sheet(isPresented: $showConfigSheet) {
+            NavigationStack {
+                Form {
+                    Section("学校图书馆座位引擎参数（超星学习通）") {
+                        TextField("deptIdEnc / fidEnc", text: $app.chaoxingData.seatConfig.deptIdEnc)
+                        TextField("seatId", text: $app.chaoxingData.seatConfig.seatId)
+                        TextField("seatIdEnc", text: $app.chaoxingData.seatConfig.seatIdEnc)
+                    }
+                    Section {
+                        Text("提示：如果本校图书馆使用不同的超星座位应用 ID，可在此修改并保存。")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            }
-            .task {
-                if app.chaoxingData.loggedIn {
-                    await loadRooms()
-                    await loadMyReserves()
-                }
-            }
-            .sheet(item: $scanTargetReserve) { rec in
-                QRScannerSheet(title: scanSignType == 1 ? "扫描桌上座位码签到" : "扫描桌上座位码回座") { code in
-                    if let url = SeatClient.buildSignInURL(scannedRaw: code, reserve: rec, signType: scanSignType) {
-                        signInWebItem = WebURLItem(
-                            title: scanSignType == 1 ? "座位签到" : "扫回座位",
-                            url: url,
-                            cookies: ChaoxingClient.shared.jar.allHTTPCookies()
-                        )
-                    } else {
-                        app.showToast("未识别到有效的学习通座位签到码")
-                    }
-                }
-            }
-            .sheet(item: $signInWebItem) { item in
-                CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
-            }
-            .sheet(isPresented: $showConfigSheet) {
-                NavigationStack {
-                    Form {
-                        Section("学校图书馆座位引擎参数（超星学习通）") {
-                            TextField("deptIdEnc / fidEnc", text: $app.chaoxingData.seatConfig.deptIdEnc)
-                            TextField("seatId", text: $app.chaoxingData.seatConfig.seatId)
-                            TextField("seatIdEnc", text: $app.chaoxingData.seatConfig.seatIdEnc)
-                        }
-                        Section {
-                            Text("提示：如果本校图书馆使用不同的超星座位应用 ID，可在此修改并保存。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .navigationTitle("场馆参数配置")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { showConfigSheet = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") {
-                                app.saveChaoxing()
-                                showConfigSheet = false
-                                Task { await loadRooms() }
-                            }
+                .navigationTitle("场馆参数配置")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { showConfigSheet = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            app.saveChaoxing()
+                            showConfigSheet = false
+                            Task { await loadRooms() }
                         }
                     }
                 }

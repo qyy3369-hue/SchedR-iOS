@@ -16,25 +16,16 @@ struct KaoyanSubView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach([(0, "择校推荐"), (1, "分数线库"), (2, "408目录"), (3, "院校库"), (4, "复习计划")], id: \.0) { idx, title in
-                        Button {
-                            mode = idx
-                        } label: {
-                            Text(title)
-                                .font(.caption.weight(mode == idx ? .bold : .medium))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .foregroundStyle(mode == idx ? .white : CDSColors.inkPrimary(scheme))
-                                .background(mode == idx ? CDSColors.brand : CDSColors.card(scheme), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+            Picker("考研模块", selection: $mode) {
+                Text("择校").tag(0)
+                Text("分数线").tag(1)
+                Text("408").tag(2)
+                Text("院校库").tag(3)
+                Text("计划").tag(4)
             }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
 
             ScrollView {
                 VStack(spacing: 12) {

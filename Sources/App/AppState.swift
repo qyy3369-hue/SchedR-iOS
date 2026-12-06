@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum AppOverlay: Identifiable, Hashable {
+enum AppRoute: Identifiable, Hashable {
     case power
     case seat
     case friends(focusId: String?)
@@ -44,12 +44,31 @@ final class AppState: ObservableObject {
     // Navigation & transient UI state
     @Published var selectedTab: TabItemID = .schedule
     @Published var studySubTab: Int = 0 // 0=成绩 1=考试 2=四六级 3=考研 4=洞察
-    @Published var activeOverlay: AppOverlay? = nil
+    @Published var agendaPath: [AppRoute] = []
+    @Published var schedulePath: [AppRoute] = []
+    @Published var ujingPath: [AppRoute] = []
+    @Published var studyPath: [AppRoute] = []
+    @Published var profilePath: [AppRoute] = []
     @Published var showToolsSheet: Bool = false
     @Published var selectedWeek: Int = 1
     @Published var isSyncingURP: Bool = false
     @Published var toastMessage: String? = nil
     @Published var pendingUpdate: UpdateInfo? = nil
+
+    func pushRoute(_ route: AppRoute) {
+        switch selectedTab {
+        case .schedule:
+            if agendaPath.last != route { agendaPath.append(route) }
+        case .course:
+            if schedulePath.last != route { schedulePath.append(route) }
+        case .ujing:
+            if ujingPath.last != route { ujingPath.append(route) }
+        case .study:
+            if studyPath.last != route { studyPath.append(route) }
+        case .profile:
+            if profilePath.last != route { profilePath.append(route) }
+        }
+    }
 
     private var cachedURPClient: URPClient?
     private var cachedURPBaseURL: String = ""
@@ -348,10 +367,22 @@ final class AppState: ObservableObject {
     // MARK: - Quick Action Dispatcher
 
     func triggerQuickApp(_ id: String) {
+        let fromSheet = showToolsSheet
         showToolsSheet = false
+
+        func navigate(_ route: AppRoute) {
+            if fromSheet {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    self?.pushRoute(route)
+                }
+            } else {
+                pushRoute(route)
+            }
+        }
+
         if id.hasPrefix("friend:") {
             let fid = String(id.dropFirst("friend:".count))
-            activeOverlay = .friends(focusId: fid)
+            navigate(.friends(focusId: fid))
             return
         }
         guard let appId = QuickAppID(rawValue: id) else { return }
@@ -362,11 +393,11 @@ final class AppState: ObservableObject {
         case .cet: studySubTab = 2; selectedTab = .study
         case .kaoyan: studySubTab = 3; selectedTab = .study
         case .ujing: selectedTab = .ujing
-        case .power: activeOverlay = .power
-        case .seat: activeOverlay = .seat
-        case .friends: activeOverlay = .friends(focusId: nil)
-        case .notices: activeOverlay = .chaoxing
-        case .homework: activeOverlay = .homework
+        case .power: navigate(.power)
+        case .seat: navigate(.seat)
+        case .friends: navigate(.friends(focusId: nil))
+        case .notices: navigate(.chaoxing)
+        case .homework: navigate(.homework)
         case .pddCode: PickupLauncher.open(id: "pinduoduo")
         case .pddPending: PickupLauncher.open(id: "pinduoduo_pending")
         case .tbCode: PickupLauncher.open(id: "taobao")

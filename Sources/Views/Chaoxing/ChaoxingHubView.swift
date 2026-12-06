@@ -3,14 +3,11 @@ import SwiftUI
 struct ChaoxingHubView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var phone = ""
     @State private var password = ""
     @State private var isLoading = false
     @State private var filterCat: NoticeCategory? = nil
-    @State private var showHomework = false
-    @State private var showSeat = false
     @State private var webItem: WebURLItem? = nil
 
     private var filteredNotices: [ChaoxingNotice] {
@@ -20,49 +17,49 @@ struct ChaoxingHubView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if !app.chaoxingData.loggedIn {
-                        loginCard
-                    } else {
-                        loggedInHeader
-                        categoryFilterBar
-                        noticesList
-                    }
+        ScrollView {
+            VStack(spacing: 14) {
+                if !app.chaoxingData.loggedIn {
+                    loginCard
+                } else {
+                    loggedInHeader
+                    categoryFilterBar
+                    noticesList
                 }
-                .padding(16)
             }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
-            .navigationTitle("学习通")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                if app.chaoxingData.loggedIn {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button { Task { await syncNoticesAndCourses() } } label: {
-                            if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+            .padding(16)
+        }
+        .refreshable {
+            if app.chaoxingData.loggedIn {
+                await syncNoticesAndCourses()
+            }
+        }
+        .background(CDSColors.canvas(scheme).ignoresSafeArea())
+        .navigationTitle("学习通")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if app.chaoxingData.loggedIn {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { Task { await syncNoticesAndCourses() } } label: {
+                        if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                    }
+                    Menu {
+                        Button("退出学习通账号", role: .destructive) {
+                            ChaoxingClient.shared.jar.clear()
+                            KeychainStore.delete(forKey: "chaoxing_password")
+                            app.chaoxingData.loggedIn = false
+                            app.saveChaoxing()
                         }
-                        Menu {
-                            Button("退出学习通账号", role: .destructive) {
-                                ChaoxingClient.shared.jar.clear()
-                                KeychainStore.delete(forKey: "chaoxing_password")
-                                app.chaoxingData.loggedIn = false
-                                app.saveChaoxing()
-                            }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                    }
+                    } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
-            .onAppear {
-                if phone.isEmpty { phone = app.chaoxingData.phone }
-                if password.isEmpty { password = KeychainStore.load(forKey: "chaoxing_password") }
-            }
-            .sheet(isPresented: $showHomework) { HomeworkListScreen() }
-            .sheet(isPresented: $showSeat) { SeatView() }
-            .sheet(item: $webItem) { item in
-                CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
-            }
+        }
+        .onAppear {
+            if phone.isEmpty { phone = app.chaoxingData.phone }
+            if password.isEmpty { password = KeychainStore.load(forKey: "chaoxing_password") }
+        }
+        .sheet(item: $webItem) { item in
+            CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
         }
     }
 
@@ -94,10 +91,10 @@ struct ChaoxingHubView: View {
 
     private var loggedInHeader: some View {
         HStack(spacing: 10) {
-            Button { showHomework = true } label: {
+            NavigationLink(value: AppRoute.homework) {
                 VStack(spacing: 6) {
                     Image(systemName: "pencil.and.list.clipboard").font(.title3).foregroundStyle(CDSColors.brandForeground(scheme))
-                    Text("原生作业作答").font(.caption.weight(.semibold))
+                    Text("原生作业作答").font(.caption.weight(.semibold)).foregroundStyle(CDSColors.inkPrimary(scheme))
                     Text("\(app.chaoxingData.homeworks.filter(\.isPending).count) 项待交").font(.caption2).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -105,10 +102,10 @@ struct ChaoxingHubView: View {
             }
             .buttonStyle(.plain)
 
-            Button { showSeat = true } label: {
+            NavigationLink(value: AppRoute.seat) {
                 VStack(spacing: 6) {
                     Image(systemName: "chair.lounge.fill").font(.title3).foregroundStyle(CDSColors.success)
-                    Text("图书馆座位预约").font(.caption.weight(.semibold))
+                    Text("图书馆座位预约").font(.caption.weight(.semibold)).foregroundStyle(CDSColors.inkPrimary(scheme))
                     Text("预约 / 扫码签到").font(.caption2).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)

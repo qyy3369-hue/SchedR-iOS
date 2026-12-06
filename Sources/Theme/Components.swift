@@ -505,3 +505,27 @@ struct WebURLItem: Identifiable {
     let url: URL
     let cookies: [HTTPCookie]
 }
+
+// MARK: - Shared Native NavigationStack Destinations
+
+extension View {
+    func withAppRouteDestinations() -> some View {
+        self.navigationDestination(for: AppRoute.self) { route in
+            Group {
+                switch route {
+                case .power:
+                    PowerView()
+                case .seat:
+                    SeatView()
+                case .friends(let fid):
+                    FriendsView(initialFriendId: fid)
+                case .chaoxing:
+                    ChaoxingHubView()
+                case .homework:
+                    HomeworkListScreen()
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+        }
+    }
+}

@@ -50,7 +50,7 @@ struct ScheduleView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $app.schedulePath) {
             VStack(spacing: 0) {
                 weekHeaderBar
                 dayHeaderRow
@@ -136,6 +136,7 @@ struct ScheduleView: View {
             .sheet(isPresented: $showChanges) {
                 CourseChangesSheet()
             }
+            .withAppRouteDestinations()
         }
     }
 

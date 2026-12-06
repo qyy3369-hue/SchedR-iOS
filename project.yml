@@ -59,6 +59,7 @@ targets:
           - cainiao
           - openjd
           - xhsdiscover
+          - sidestore
         CFBundleURLTypes:
           - CFBundleURLName: com.schedule.rachelding.ios
             CFBundleURLSchemes:

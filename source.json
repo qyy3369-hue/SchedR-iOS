@@ -1,0 +1,58 @@
+{
+  "name": "SchedR iOS 软件源",
+  "subtitle": "天津工业大学校园助手 · iOS 原生版",
+  "description": "基于开源项目 SchedR 移植的纯原生 SwiftUI 天津工业大学校园助手，支持 URP 课表/成绩/考试、宿舍双电费、学习通作业与座位预约、U净校园生活及蓝牙吹风。",
+  "iconURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "headerURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/qyy3369-hue/SchedR-iOS",
+  "tintColor": "#FA243C",
+  "featuredApps": [
+    "com.schedule.rachelding.ios"
+  ],
+  "apps": [
+    {
+      "name": "SchedR",
+      "bundleIdentifier": "com.schedule.rachelding.ios",
+      "developerName": "qyy3369-hue",
+      "subtitle": "天工大课表 / 成绩 / 电费 / 学习通 / U净",
+      "localizedDescription": "天津工业大学（TGU）纯原生 SwiftUI 校园助手，无广告无开屏，账号与密码仅保存在本机 Keychain。\n\n核心功能：\n• 天工大 URP 教务：自动识别验证码登录、课表同步、成绩绩点统计、考试安排\n• 日程与课表：今日时间轴、多周网格课表、单双周、调课/停课、本地上课提醒\n• 宿舍电费：慧新E校照明电费（30天趋势曲线与预计可用天数）+ 空调电费\n• 学习通：通知中心、原生作业作答与传图、图书馆座位预约与扫码签到\n• U净校园生活：洗衣房下单、饮水机扫码、洗浴预约、CoreBluetooth 蓝牙直连吹风机\n• 好友课表、考研择校与复习计划、快递取件码、ZIP 整包备份恢复",
+      "iconURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#FA243C",
+      "category": "utilities",
+      "screenshotURLs": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "用于扫描座位签到码、U净洗衣机/饮水机/吹风机设备二维码",
+          "NSBluetoothAlwaysUsageDescription": "用于通过蓝牙直连并启动 U净 宿舍吹风机",
+          "NSLocationWhenInUseUsageDescription": "用于获取当前位置天气与附近 U净 洗衣房距离",
+          "NSPhotoLibraryUsageDescription": "用于在课程笔记、学习笔记和学习通作业中添加图片"
+        }
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "6",
+          "date": "2026-12-06T07:08:44Z",
+          "localizedDescription": "URP 自动登录快速超时回退与实时进度提示，修复 iPhone 全面屏适配与 HTTP 502 回退。",
+          "downloadURL": "https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.0-6/SchedR-iOS.ipa",
+          "size": 2486162,
+          "minOSVersion": "16.0"
+        }
+      ]
+    }
+  ],
+  "news": [
+    {
+      "identifier": "schedr-ios-source-launch",
+      "title": "欢迎订阅 SchedR iOS 软件源",
+      "caption": "订阅后每次云端发布新版本都可在 SideStore 中一键升级更新，无需手动下载 IPA 文件。",
+      "date": "2026-12-06T07:30:00Z",
+      "tintColor": "#FA243C",
+      "imageURL": "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "notify": false,
+      "url": "https://github.com/qyy3369-hue/SchedR-iOS/releases",
+      "appID": "com.schedule.rachelding.ios"
+    }
+  ]
+}

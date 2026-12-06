@@ -132,6 +132,12 @@ struct ScoresSubView: View {
             }
             .padding(16)
         }
+        .refreshable {
+            isLoading = true
+            defer { isLoading = false }
+            do { try await app.syncScoresFromURP() }
+            catch { app.showToast(error.localizedDescription) }
+        }
     }
 }
 
@@ -219,6 +225,12 @@ struct ExamsSubView: View {
                 }
             }
             .padding(16)
+        }
+        .refreshable {
+            isLoading = true
+            defer { isLoading = false }
+            do { try await app.syncExamsFromURP() }
+            catch { app.showToast(error.localizedDescription) }
         }
     }
 }

@@ -62,6 +62,7 @@
 		<string>cainiao</string>
 		<string>openjd</string>
 		<string>xhsdiscover</string>
+		<string>sidestore</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>

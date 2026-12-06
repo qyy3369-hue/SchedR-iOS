@@ -4,7 +4,6 @@ import UIKit
 struct FriendsView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     var initialFriendId: String? = nil
 
@@ -22,82 +21,77 @@ struct FriendsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    myShareCodeCard
+        ScrollView {
+            VStack(spacing: 14) {
+                myShareCodeCard
 
-                    if app.friends.isEmpty {
-                        EmptyStateCard(
-                            icon: "person.2.wave.2",
-                            title: "还没有添加好友课表",
-                            subtitle: "粘贴好友的 SCHEDR1: 分享码（与 Android 版互通）或输入对方教务账号一键导入"
-                        )
-                    } else {
-                        friendSelectorRow
-                        if let friend = activeFriend {
-                            mutualFreeTimeCard(friend: friend)
-                            friendWeekCoursesCard(friend: friend)
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
-            .navigationTitle("好友课表")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Menu {
-                        Button { showImportCode = true } label: { Label("粘贴 SCHEDR1 好友码导入", systemImage: "doc.on.clipboard") }
-                        Button { showImportURP = true } label: { Label("通过天工大教务账号导入", systemImage: "person.badge.plus") }
-                    } label: {
-                        Image(systemName: "plus")
+                if app.friends.isEmpty {
+                    EmptyStateCard(
+                        icon: "person.2.wave.2",
+                        title: "还没有添加好友课表",
+                        subtitle: "粘贴好友的 SCHEDR1: 分享码（与 Android 版互通）或输入对方教务账号一键导入"
+                    )
+                } else {
+                    friendSelectorRow
+                    if let friend = activeFriend {
+                        mutualFreeTimeCard(friend: friend)
+                        friendWeekCoursesCard(friend: friend)
                     }
                 }
             }
-            .onAppear {
-                selectedFriendId = initialFriendId ?? app.friends.first?.id
+            .padding(16)
+        }
+        .background(CDSColors.canvas(scheme).ignoresSafeArea())
+        .navigationTitle("好友课表")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    Button { showImportCode = true } label: { Label("粘贴 SCHEDR1 好友码导入", systemImage: "doc.on.clipboard") }
+                    Button { showImportURP = true } label: { Label("通过天工大教务账号导入", systemImage: "person.badge.plus") }
+                } label: {
+                    Image(systemName: "plus")
+                }
             }
-            .sheet(isPresented: $showImportCode) {
-                NavigationStack {
-                    Form {
-                        Section("粘贴好友分享码（以 SCHEDR1: 开头）") {
-                            TextEditor(text: $codeInput).frame(height: 140)
-                        }
+        }
+        .onAppear {
+            selectedFriendId = initialFriendId ?? app.friends.first?.id
+        }
+        .sheet(isPresented: $showImportCode) {
+            NavigationStack {
+                Form {
+                    Section("粘贴好友分享码（以 SCHEDR1: 开头）") {
+                        TextEditor(text: $codeInput).frame(height: 140)
                     }
-                    .navigationTitle("导入好友码")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { showImportCode = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("导入") { importFromCode() }
-                        }
+                }
+                .navigationTitle("导入好友码")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { showImportCode = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("导入") { importFromCode() }
                     }
                 }
             }
-            .sheet(isPresented: $showImportURP) {
-                NavigationStack {
-                    Form {
-                        Section("对方天工大教务账号（仅本机直连同步）") {
-                            TextField("好友备注昵称", text: $urpNickname)
-                            TextField("学号", text: $urpAccount).textInputAutocapitalization(.never)
-                            SecureField("教务密码", text: $urpPassword)
-                        }
+        }
+        .sheet(isPresented: $showImportURP) {
+            NavigationStack {
+                Form {
+                    Section("对方天工大教务账号（仅本机直连同步）") {
+                        TextField("好友备注昵称", text: $urpNickname)
+                        TextField("学号", text: $urpAccount).textInputAutocapitalization(.never)
+                        SecureField("教务密码", text: $urpPassword)
                     }
-                    .navigationTitle("教务账号导入好友")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { showImportURP = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(isImportingURP ? "同步中..." : "导入") {
-                                Task { await importFromURP() }
-                            }
-                            .disabled(isImportingURP || urpAccount.isEmpty || urpPassword.isEmpty)
+                }
+                .navigationTitle("教务账号导入好友")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { showImportURP = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(isImportingURP ? "同步中..." : "导入") {
+                            Task { await importFromURP() }
                         }
+                        .disabled(isImportingURP || urpAccount.isEmpty || urpPassword.isEmpty)
                     }
                 }
             }

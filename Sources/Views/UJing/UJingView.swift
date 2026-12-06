@@ -19,7 +19,7 @@ struct UJingView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $app.ujingPath) {
             VStack(spacing: 0) {
                 if !app.ujingData.account.isLoggedIn {
                     ScrollView(showsIndicators: false) {
@@ -33,13 +33,14 @@ struct UJingView: View {
                     walletHeroBanner
                         .padding(.horizontal, 16)
                         .padding(.top, 4)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 8)
 
-                    AppleMusicSegmentBar(
-                        titles: subTabTitles,
-                        selection: $subTab,
-                        reduceMotion: app.settings.reduceMotion
-                    )
+                    Picker("U净服务", selection: $subTab) {
+                        ForEach(Array(subTabTitles.enumerated()), id: \.offset) { idx, title in
+                            Text(title).tag(idx)
+                        }
+                    }
+                    .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
 
@@ -91,6 +92,7 @@ struct UJingView: View {
                 if countdown > 0 { countdown -= 1 }
             }
             .sheet(isPresented: $showRecharge) { rechargeSheet }
+            .withAppRouteDestinations()
         }
     }
 
@@ -318,6 +320,10 @@ struct UJingView: View {
                 }
             }
             .padding(16)
+        }
+        .refreshable {
+            await refreshBalance()
+            await loadAllOrders()
         }
         .task {
             if orders.isEmpty { await loadAllOrders() }

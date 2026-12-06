@@ -9,6 +9,9 @@ struct ProfileView: View {
     @State private var showLogoutConfirm = false
     @State private var checkingUpdate = false
 
+    private static let sideStoreSourceURL = "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
+    private static let sideStoreDeepLink = "sidestore://source?url=https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
+
     private var displayName: String {
         if !app.settings.nickname.isEmpty { return app.settings.nickname }
         if !app.settings.account.isEmpty { return "学号 \(app.settings.account)" }
@@ -16,7 +19,7 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $app.profilePath) {
             List {
                 // Apple Music Style Account Hero Section
                 Section {
@@ -34,7 +37,7 @@ struct ProfileView: View {
                                 .shadow(color: CDSColors.brand.opacity(0.30), radius: 10, y: 4)
                             Image(systemName: app.settings.account.isEmpty ? "person.fill" : "graduationcap.fill")
                                 .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.white)
                         }
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -58,7 +61,7 @@ struct ProfileView: View {
                             } label: {
                                 Text("登录教务")
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Color.white)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
                                     .background(CDSColors.brandGradient, in: Capsule())
@@ -69,40 +72,25 @@ struct ProfileView: View {
                     .padding(.vertical, 6)
                 }
 
-                // Campus Features Hub
+                // Campus Features Hub (Native NavigationStack push with interactive swipe-back)
                 Section("校园工具") {
-                    Button {
-                        HapticFeedback.light()
-                        app.activeOverlay = .power
-                    } label: {
+                    NavigationLink(value: AppRoute.power) {
                         iconRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill", color: .orange)
                     }
 
-                    Button {
-                        HapticFeedback.light()
-                        app.activeOverlay = .seat
-                    } label: {
+                    NavigationLink(value: AppRoute.seat) {
                         iconRow(title: "图书馆座位预约与扫码签到", systemImage: "chair.lounge.fill", color: .indigo)
                     }
 
-                    Button {
-                        HapticFeedback.light()
-                        app.activeOverlay = .chaoxing
-                    } label: {
+                    NavigationLink(value: AppRoute.chaoxing) {
                         iconRow(title: "学习通通知中心", systemImage: "bell.badge.fill", color: CDSColors.brand)
                     }
 
-                    Button {
-                        HapticFeedback.light()
-                        app.activeOverlay = .homework
-                    } label: {
+                    NavigationLink(value: AppRoute.homework) {
                         iconRow(title: "学习通作业作答与提交", systemImage: "pencil.and.list.clipboard", color: .pink)
                     }
 
-                    Button {
-                        HapticFeedback.light()
-                        app.activeOverlay = .friends(focusId: nil)
-                    } label: {
+                    NavigationLink(value: AppRoute.friends(focusId: nil)) {
                         iconRow(title: "好友课表与共同空闲", systemImage: "person.2.fill", color: .green)
                     }
                 }
@@ -117,7 +105,7 @@ struct ProfileView: View {
                             HStack(spacing: 12) {
                                 Text(t.badge)
                                     .font(.caption.bold())
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Color.white)
                                     .frame(width: 28, height: 28)
                                     .background(CDSColors.brandGradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 Text(t.title)
@@ -150,8 +138,43 @@ struct ProfileView: View {
                     }
                 }
 
-                // Update & Account Actions
+                // Update, SideStore Source & Account Actions
                 Section("关于与更新") {
+                    Button {
+                        HapticFeedback.light()
+                        if let url = URL(string: Self.sideStoreDeepLink) {
+                            UIApplication.shared.open(url, options: [:]) { opened in
+                                if !opened {
+                                    DispatchQueue.main.async {
+                                        app.showToast("未检测到 SideStore，可复制软件源地址手动添加")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            iconRow(title: "在 SideStore 中订阅软件源", systemImage: "plus.app.fill", color: .indigo)
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.caption)
+                                .foregroundStyle(CDSColors.inkSecondary(scheme))
+                        }
+                    }
+
+                    Button {
+                        HapticFeedback.light()
+                        UIPasteboard.general.string = Self.sideStoreSourceURL
+                        app.showToast("已复制 SideStore 软件源地址")
+                    } label: {
+                        HStack {
+                            iconRow(title: "复制 SideStore 软件源地址", systemImage: "doc.on.doc.fill", color: .blue)
+                            Spacer()
+                            Text("source.json")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(CDSColors.inkSecondary(scheme))
+                        }
+                    }
+
                     Button {
                         HapticFeedback.light()
                         Task {
@@ -197,8 +220,6 @@ struct ProfileView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showLoginSheet) { LoginView() }
@@ -208,6 +229,7 @@ struct ProfileView: View {
                 }
                 Button("取消", role: .cancel) {}
             }
+            .withAppRouteDestinations()
         }
     }
 
@@ -215,7 +237,7 @@ struct ProfileView: View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.white)
                 .frame(width: 28, height: 28)
                 .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Text(title)

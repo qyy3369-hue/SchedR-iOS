@@ -3,6 +3,8 @@ name: Build iOS IPA
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'source.json'
   workflow_dispatch:
 
 permissions:
@@ -11,9 +13,14 @@ permissions:
 jobs:
   build-ipa:
     runs-on: macos-15
+    env:
+      APP_VERSION: 1.0.${{ github.run_number }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -31,6 +38,8 @@ jobs:
             -sdk iphoneos \
             -arch arm64 \
             -derivedDataPath build/DerivedData \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             GENERATE_INFOPLIST_FILE=NO \
             INFOPLIST_KEY_UILaunchScreen_Generation=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -55,12 +64,23 @@ jobs:
           set -euo pipefail
           plutil -p build/Payload/SchedR.app/Info.plist
           python3 - <<'PY'
-          import plistlib, sys, zipfile
+          import os, plistlib, sys, zipfile
 
           with zipfile.ZipFile("build/SchedR-iOS.ipa", "r") as zf:
               plist_bytes = zf.read("Payload/SchedR.app/Info.plist")
 
           info = plistlib.loads(plist_bytes)
+
+          expected_version = os.environ["APP_VERSION"]
+          expected_build = os.environ["BUILD_NUMBER"]
+
+          if info.get("CFBundleShortVersionString") != expected_version:
+              print(f"ERROR: Expected CFBundleShortVersionString == {expected_version}, got: {info.get('CFBundleShortVersionString')}", file=sys.stderr)
+              sys.exit(1)
+
+          if info.get("CFBundleVersion") != expected_build:
+              print(f"ERROR: Expected CFBundleVersion == {expected_build}, got: {info.get('CFBundleVersion')}", file=sys.stderr)
+              sys.exit(1)
 
           required_keys = [
               "UILaunchScreen",
@@ -108,11 +128,12 @@ jobs:
                   print(f"ERROR: {str_key} must be a non-empty string", file=sys.stderr)
                   sys.exit(1)
 
-          if not info["LSApplicationQueriesSchemes"] or not info["CFBundleURLTypes"]:
-              print("ERROR: LSApplicationQueriesSchemes and CFBundleURLTypes must be non-empty", file=sys.stderr)
+          schemes = info["LSApplicationQueriesSchemes"]
+          if not schemes or "sidestore" not in schemes or not info["CFBundleURLTypes"]:
+              print(f"ERROR: LSApplicationQueriesSchemes (must include 'sidestore') and CFBundleURLTypes must be non-empty; got {schemes}", file=sys.stderr)
               sys.exit(1)
 
-          print("OK: All required Info.plist keys and iPhone-only UIDeviceFamily=[1] verified in SchedR-iOS.ipa.")
+          print(f"OK: Verified v{expected_version} ({expected_build}), all required Info.plist keys, 'sidestore' scheme, and UIDeviceFamily=[1] in SchedR-iOS.ipa.")
           PY
 
       - name: Upload IPA Artifact
@@ -126,13 +147,76 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-${{ github.run_number }}
-          name: SchedR iOS Build #${{ github.run_number }}
+          tag_name: v${{ env.APP_VERSION }}
+          name: SchedR iOS v${{ env.APP_VERSION }} (Build #${{ env.BUILD_NUMBER }})
           body: |
             天津工业大学校园助手 SchedR iOS 完整版（未签名 `.ipa`，专供 SideStore / AltStore 侧载重签安装）。
 
-            ### 安装步骤
+            ### 方式一：SideStore 软件源一键订阅（推荐，后续自动更新）
+            - 软件源地址：`https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json`
+            - 一键跳转：`sidestore://source?url=https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json`
+
+            ### 方式二：手动安装 `.ipa`
             1. 在 iPhone 上下载下方附件 `SchedR-iOS.ipa`
             2. 打开 **SideStore** → 点击左上角 `+` → 选择 `SchedR-iOS.ipa` 自动重签安装
           files: build/SchedR-iOS.ipa
           make_latest: true
+
+      - name: Update SideStore source.json (on main)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          # Restore any formatting diff XcodeGen made to tracked Info.plist before rebasing
+          git checkout -- Resources/Info.plist
+
+          python3 - <<'PY'
+          import json, os, subprocess
+          from datetime import datetime, timezone
+
+          app_version = os.environ["APP_VERSION"]
+          build_number = os.environ["BUILD_NUMBER"]
+          ipa_path = "build/SchedR-iOS.ipa"
+          ipa_size = os.path.getsize(ipa_path)
+          now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          try:
+              commit_subject = subprocess.check_output(
+                  ["git", "log", "-1", "--pretty=%s"], text=True
+              ).strip()
+          except Exception:
+              commit_subject = f"SchedR iOS v{app_version} 云端自动构建版本"
+
+          localized_desc = commit_subject if commit_subject else f"SchedR iOS v{app_version}"
+
+          with open("source.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          new_entry = {
+              "version": app_version,
+              "buildVersion": build_number,
+              "date": now_iso,
+              "localizedDescription": localized_desc,
+              "downloadURL": f"https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v{app_version}/SchedR-iOS.ipa",
+              "size": ipa_size,
+              "minOSVersion": "16.0",
+          }
+
+          app = data["apps"][0]
+          existing = [v for v in app.get("versions", []) if v.get("version") != app_version]
+          app["versions"] = ([new_entry] + existing)[:10]
+
+          with open("source.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+
+          print(f"Updated source.json with v{app_version} (build {build_number}, {ipa_size} bytes)")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update SideStore source.json for v${APP_VERSION} [skip ci]"
+            git pull --rebase --autostash origin main
+            git push origin main
+          fi

@@ -4,7 +4,6 @@ import PhotosUI
 struct HomeworkListScreen: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var isLoading = false
     @State private var onlyPending = false
@@ -15,85 +14,84 @@ struct HomeworkListScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    if !app.chaoxingData.loggedIn {
+        ScrollView {
+            VStack(spacing: 12) {
+                if !app.chaoxingData.loggedIn {
+                    EmptyStateCard(
+                        icon: "person.badge.key",
+                        title: "请先登录学习通",
+                        subtitle: "前往学习通中心登录后即可拉取全课程作业并原生作答提交",
+                        actionTitle: "去登录学习通"
+                    ) {
+                        app.pushRoute(.chaoxing)
+                    }
+                } else {
+                    Toggle("仅显示未提交/待完成", isOn: $onlyPending)
+                        .font(.subheadline)
+                        .cdsCard(padding: 12)
+
+                    if displayed.isEmpty {
                         EmptyStateCard(
-                            icon: "person.badge.key",
-                            title: "请先登录学习通",
-                            subtitle: "前往学习通中心登录后即可拉取全课程作业并原生作答提交",
-                            actionTitle: "去登录学习通"
+                            icon: "checkmark.circle",
+                            title: onlyPending ? "暂无待提交作业" : "暂无作业缓存",
+                            subtitle: "下拉刷新或点击右上角刷新遍历学习通课程作业列表",
+                            actionTitle: isLoading ? "拉取中..." : "立即刷新作业"
                         ) {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                app.activeOverlay = .chaoxing
-                            }
+                            Task { await refreshHomeworks() }
                         }
                     } else {
-                        Toggle("仅显示未提交/待完成", isOn: $onlyPending)
-                            .font(.subheadline)
-                            .cdsCard(padding: 12)
-
-                        if displayed.isEmpty {
-                            EmptyStateCard(
-                                icon: "checkmark.circle",
-                                title: onlyPending ? "暂无待提交作业" : "暂无作业缓存",
-                                subtitle: "点击右上角刷新遍历学习通课程作业列表",
-                                actionTitle: isLoading ? "拉取中..." : "立即刷新作业"
-                            ) {
-                                Task { await refreshHomeworks() }
-                            }
-                        } else {
-                            LazyVStack(spacing: 10) {
-                                ForEach(displayed) { hw in
-                                    Button {
-                                        activeHomework = hw
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            HStack {
-                                                PillBadge(
-                                                    text: hw.status,
-                                                    color: hw.isPending ? CDSColors.danger : CDSColors.success
-                                                )
-                                                Text(hw.courseName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                                Spacer()
-                                                if !hw.remainingText.isEmpty {
-                                                    Text(hw.remainingText).font(.caption2).foregroundStyle(CDSColors.warning)
-                                                }
+                        LazyVStack(spacing: 10) {
+                            ForEach(displayed) { hw in
+                                Button {
+                                    activeHomework = hw
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack {
+                                            PillBadge(
+                                                text: hw.status,
+                                                color: hw.isPending ? CDSColors.danger : CDSColors.success
+                                            )
+                                            Text(hw.courseName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                            Spacer()
+                                            if !hw.remainingText.isEmpty {
+                                                Text(hw.remainingText).font(.caption2).foregroundStyle(CDSColors.warning)
                                             }
-                                            Text(hw.title)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(CDSColors.inkPrimary(scheme))
-                                                .multilineTextAlignment(.leading)
                                         }
-                                        .cdsCard(style: app.settings.styleMode, padding: 12)
+                                        Text(hw.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(CDSColors.inkPrimary(scheme))
+                                            .multilineTextAlignment(.leading)
                                     }
-                                    .buttonStyle(.plain)
+                                    .cdsCard(style: app.settings.styleMode, padding: 12)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                .padding(16)
             }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
-            .navigationTitle("学习通作业")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                if app.chaoxingData.loggedIn {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { Task { await refreshHomeworks() } } label: {
-                            if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                        }
-                        .disabled(isLoading)
+            .padding(16)
+        }
+        .refreshable {
+            if app.chaoxingData.loggedIn {
+                await refreshHomeworks()
+            }
+        }
+        .background(CDSColors.canvas(scheme).ignoresSafeArea())
+        .navigationTitle("学习通作业")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if app.chaoxingData.loggedIn {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { Task { await refreshHomeworks() } } label: {
+                        if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                     }
+                    .disabled(isLoading)
                 }
             }
-            .sheet(item: $activeHomework) { hw in
-                HomeworkDetailSheet(item: hw)
-            }
+        }
+        .sheet(item: $activeHomework) { hw in
+            HomeworkDetailSheet(item: hw)
         }
     }
 

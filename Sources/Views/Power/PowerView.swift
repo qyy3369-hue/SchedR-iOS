@@ -4,7 +4,6 @@ import Charts
 struct PowerView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
 
     @State private var activeTab = 0 // 0=照明电费, 1=空调电费
     @State private var isLoading = false
@@ -32,44 +31,45 @@ struct PowerView: View {
     @State private var selAirRoom = ""
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Picker("电费类型", selection: $activeTab) {
-                        Text("照明电费（慧新E校）").tag(0)
-                        Text("空调电费（智能用电）").tag(1)
-                    }
-                    .pickerStyle(.segmented)
+        ScrollView {
+            VStack(spacing: 14) {
+                Picker("电费类型", selection: $activeTab) {
+                    Text("照明电费（慧新E校）").tag(0)
+                    Text("空调电费（智能用电）").tag(1)
+                }
+                .pickerStyle(.segmented)
 
-                    if activeTab == 0 {
-                        lightingSection
-                    } else {
-                        airSection
-                    }
-                }
-                .padding(16)
-            }
-            .background(CDSColors.canvas(scheme).ignoresSafeArea())
-            .navigationTitle("宿舍电费")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task {
-                            if activeTab == 0 { await refreshLightMeter() }
-                            else { await refreshAirBalance() }
-                        }
-                    } label: {
-                        if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                    }
+                if activeTab == 0 {
+                    lightingSection
+                } else {
+                    airSection
                 }
             }
-            .sheet(isPresented: $showLightBind) { lightBindSheet }
-            .sheet(isPresented: $showAirBind) { airBindSheet }
-            .sheet(item: $webItem) { item in
-                CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
+            .padding(16)
+        }
+        .refreshable {
+            if activeTab == 0 { await refreshLightMeter() }
+            else { await refreshAirBalance() }
+        }
+        .background(CDSColors.canvas(scheme).ignoresSafeArea())
+        .navigationTitle("宿舍电费")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task {
+                        if activeTab == 0 { await refreshLightMeter() }
+                        else { await refreshAirBalance() }
+                    }
+                } label: {
+                    if isLoading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                }
             }
+        }
+        .sheet(isPresented: $showLightBind) { lightBindSheet }
+        .sheet(isPresented: $showAirBind) { airBindSheet }
+        .sheet(item: $webItem) { item in
+            CookieWebViewSheet(title: item.title, url: item.url, cookies: item.cookies)
         }
     }
 

@@ -37,30 +37,19 @@ enum CDSColors {
     )
 
     static func canvas(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color.black
-            : Color(red: 0.961, green: 0.961, blue: 0.969) // #F5F5F7
+        Color(uiColor: .systemGroupedBackground)
     }
 
     static func card(_ scheme: ColorScheme, style: StyleMode = .lively) -> Color {
-        if scheme == .dark {
-            return style == .texture
-                ? Color(red: 0.125, green: 0.125, blue: 0.135)
-                : Color(red: 0.110, green: 0.110, blue: 0.118) // #1C1C1E
-        }
-        return style == .texture
-            ? Color(red: 0.988, green: 0.988, blue: 0.996)
-            : Color.white
+        Color(uiColor: .secondarySystemGroupedBackground)
     }
 
     static func elevatedSurface(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.173, green: 0.173, blue: 0.180) // #2C2C2E
-            : Color(red: 0.949, green: 0.949, blue: 0.961) // #F2F2F5
+        Color(uiColor: .tertiarySystemGroupedBackground)
     }
 
     static func hairline(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.07)
+        Color(uiColor: .separator).opacity(scheme == .dark ? 0.50 : 0.35)
     }
 
     static func specularStroke(_ scheme: ColorScheme) -> LinearGradient {
@@ -74,15 +63,11 @@ enum CDSColors {
     }
 
     static func inkPrimary(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.961, green: 0.961, blue: 0.969) // #F5F5F7
-            : Color(red: 0.067, green: 0.067, blue: 0.075) // #111113
+        Color(uiColor: .label)
     }
 
     static func inkSecondary(_ scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.596, green: 0.596, blue: 0.616) // #98989D
-            : Color(red: 0.431, green: 0.431, blue: 0.451) // #6E6E73
+        Color(uiColor: .secondaryLabel)
     }
 
     static func brandForeground(_ scheme: ColorScheme) -> Color {

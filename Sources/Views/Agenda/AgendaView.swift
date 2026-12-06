@@ -42,7 +42,7 @@ struct AgendaView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $app.agendaPath) {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     headerMetaStrip
@@ -60,11 +60,26 @@ struct AgendaView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 20)
             }
+            .refreshable {
+                do {
+                    try await app.syncScheduleFromURP()
+                } catch {
+                    app.showToast(error.localizedDescription)
+                }
+            }
             .background(CDSColors.canvas(scheme).ignoresSafeArea())
             .navigationTitle("日程")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        HapticFeedback.light()
+                        app.showToolsSheet = true
+                    } label: {
+                        Image(systemName: "square.grid.2x2")
+                    }
+                    .accessibilityLabel("快捷工具")
+
                     Button {
                         HapticFeedback.light()
                         Task {
@@ -77,19 +92,18 @@ struct AgendaView: View {
                     } label: {
                         if app.isSyncingURP {
                             ProgressView()
-                                .tint(CDSColors.brandForeground(scheme))
                         } else {
                             Image(systemName: "arrow.clockwise")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(CDSColors.brandForeground(scheme))
                         }
                     }
+                    .accessibilityLabel("同步课表")
                 }
             }
             .onReceive(timer) { now = $0 }
             .sheet(item: $selectedCourse) { course in
                 CourseDetailSheet(course: course, week: targetWeek)
             }
+            .withAppRouteDestinations()
         }
     }
 
@@ -127,11 +141,11 @@ struct AgendaView: View {
 
             Spacer(minLength: 8)
 
-            AppleMusicSegmentBar(
-                titles: ["今日", "明日"],
-                selection: $daySegment,
-                reduceMotion: app.settings.reduceMotion
-            )
+            Picker("日期", selection: $daySegment) {
+                Text("今日").tag(0)
+                Text("明日").tag(1)
+            }
+            .pickerStyle(.segmented)
             .frame(width: 118)
         }
         .padding(.horizontal, 16)
@@ -377,49 +391,45 @@ struct AgendaView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     campusArtworkTile(
+                        route: .power,
                         eyebrow: "DORM POWER",
                         title: "宿舍电费",
                         metric: app.powerState.battery.isEmpty ? "绑定查询" : "\(app.powerState.battery) 度",
                         subtitle: app.powerState.airMoney.isEmpty ? "照明 / 空调电费" : "空调 ¥\(app.powerState.airMoney)",
                         icon: "bolt.fill",
                         colors: [Color(red: 1.0, green: 0.56, blue: 0.05), Color(red: 0.94, green: 0.28, blue: 0.14)]
-                    ) {
-                        app.activeOverlay = .power
-                    }
+                    )
 
                     campusArtworkTile(
+                        route: .seat,
                         eyebrow: "LIBRARY",
                         title: "座位预约",
                         metric: "图书馆自习",
                         subtitle: "预约 · 扫码签到 · 暂离",
                         icon: "chair.lounge.fill",
                         colors: [Color(red: 0.16, green: 0.42, blue: 0.96), Color(red: 0.44, green: 0.28, blue: 0.92)]
-                    ) {
-                        app.activeOverlay = .seat
-                    }
+                    )
 
                     let unread = app.chaoxingData.notices.filter(\.unread).count
                     campusArtworkTile(
+                        route: .chaoxing,
                         eyebrow: "CHAOXING",
                         title: "学习通",
                         metric: app.chaoxingData.loggedIn ? "\(unread) 条未读" : "登录同步",
                         subtitle: "通知中心 · 原生交作业",
                         icon: "bell.badge.fill",
                         colors: [Color(red: 0.98, green: 0.14, blue: 0.24), Color(red: 0.78, green: 0.12, blue: 0.48)]
-                    ) {
-                        app.activeOverlay = .chaoxing
-                    }
+                    )
 
                     campusArtworkTile(
+                        route: .friends(focusId: nil),
                         eyebrow: "FRIENDS",
                         title: "好友课表",
                         metric: "\(app.friends.count) 位好友",
                         subtitle: "好友码分享 · 找共同空闲",
                         icon: "person.2.fill",
                         colors: [Color(red: 0.10, green: 0.72, blue: 0.45), Color(red: 0.06, green: 0.56, blue: 0.64)]
-                    ) {
-                        app.activeOverlay = .friends(focusId: nil)
-                    }
+                    )
                 }
                 .padding(.horizontal, 16)
             }
@@ -427,18 +437,15 @@ struct AgendaView: View {
     }
 
     private func campusArtworkTile(
+        route: AppRoute,
         eyebrow: String,
         title: String,
         metric: String,
         subtitle: String,
         icon: String,
-        colors: [Color],
-        action: @escaping () -> Void
+        colors: [Color]
     ) -> some View {
-        Button {
-            HapticFeedback.light()
-            action()
-        } label: {
+        NavigationLink(value: route) {
             ZStack(alignment: .topTrailing) {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
