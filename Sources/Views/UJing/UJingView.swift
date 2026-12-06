@@ -100,30 +100,20 @@ struct UJingView: View {
 
     private var loginCard: some View {
         VStack(spacing: 18) {
-            AppleMusicHeroCard(
-                colors: [Color(red: 0.06, green: 0.58, blue: 0.94), Color(red: 0.16, green: 0.74, blue: 0.72)],
-                cornerRadius: 20,
-                padding: 18
-            ) {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("CAMPUS LIFE")
-                            .tracking(0.6)
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.84))
-                        Text("U净校园生活")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("支持洗衣房、饮水机、浴室与蓝牙直连吹风机")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.white.opacity(0.88))
-                    }
-                    Spacer()
-                    Image(systemName: "washer.fill")
-                        .font(.system(size: 36, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.92))
+            HStack(spacing: 14) {
+                Image(systemName: "washer")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("登录 U净").font(.title3.bold())
+                    Text("洗衣、饮水、洗浴与吹风机")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
             }
+            .cdsCard(style: app.settings.styleMode, padding: 16)
 
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 0) {
@@ -201,63 +191,40 @@ struct UJingView: View {
         }
     }
 
-    // MARK: - Apple Music Wallet Hero Banner
+    // MARK: - Store balance
 
     private var walletHeroBanner: some View {
-        AppleMusicHeroCard(
-            colors: [Color(red: 0.08, green: 0.56, blue: 0.94), Color(red: 0.24, green: 0.36, blue: 0.90)],
-            cornerRadius: 18,
-            padding: 14
-        ) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("店铺小票余额")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.84))
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("¥\(app.ujingData.account.balanceYuanText)")
-                            .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(.white)
-                        if !app.ujingData.account.college.isEmpty {
-                            Text(app.ujingData.account.college)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Color.white.opacity(0.84))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 8) {
-                    Button {
-                        HapticFeedback.light()
-                        Task { await refreshBalance() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(Color.white.opacity(0.22), in: Circle())
-                    }
-                    .buttonStyle(ScalePressButtonStyle(scale: 0.92))
-
-                    Button {
-                        HapticFeedback.light()
-                        showRecharge = true
-                        Task { await loadRechargeTiers() }
-                    } label: {
-                        Text("充值")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color(red: 0.12, green: 0.44, blue: 0.92))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.white, in: Capsule())
-                    }
-                    .buttonStyle(ScalePressButtonStyle())
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("店铺小票余额").font(.caption).foregroundStyle(.secondary)
+                Text("¥\(app.ujingData.account.balanceYuanText)")
+                    .font(.title2.bold().monospacedDigit())
+                if !app.ujingData.account.college.isEmpty {
+                    Text(app.ujingData.account.college)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
+            Spacer(minLength: 0)
+
+            Button {
+                HapticFeedback.light()
+                Task { await refreshBalance() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            .accessibilityLabel("刷新小票余额")
+            .buttonStyle(.borderless)
+
+            Button("充值") {
+                HapticFeedback.light()
+                showRecharge = true
+                Task { await loadRechargeTiers() }
+            }
+            .buttonStyle(.bordered)
         }
+        .cdsCard(style: app.settings.styleMode, padding: 14)
     }
 
     // MARK: - Unified Orders & Bills Tab
@@ -294,7 +261,7 @@ struct UJingView: View {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 6) {
-                                        PillBadge(text: o.category, color: o.category == "充值" ? CDSColors.success : CDSColors.brandForeground(scheme))
+                                        PillBadge(text: o.category, color: .secondary)
                                         Text(o.storeName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(CDSColors.inkPrimary(scheme))

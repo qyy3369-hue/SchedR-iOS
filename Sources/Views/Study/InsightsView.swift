@@ -20,7 +20,7 @@ struct InsightsSubView: View {
                 // Tuition Burn Hero
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        PillBadge(text: "今日学费消耗", color: CDSColors.warning)
+                        Text("今日学费消耗").font(.subheadline.weight(.medium))
                         Spacer()
                         Button("年学费 ¥\(app.settings.tuitionFee)") {
                             tuitionText = String(app.settings.tuitionFee)
@@ -31,7 +31,7 @@ struct InsightsSubView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(String(format: "¥%.1f", data.dailyTuitionBurn))
                             .font(.system(size: 34, weight: .bold).monospacedDigit())
-                            .foregroundStyle(CDSColors.brandForeground(scheme))
+                            .foregroundStyle(.primary)
                         Text("今日 \(data.todayPeriods) 节 · 每节约 ¥\(String(format: "%.1f", data.perLessonCost))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -48,9 +48,9 @@ struct InsightsSubView: View {
                         Text("作息健康指数").font(.caption).foregroundStyle(.secondary)
                         Text("\(data.healthIndex) / 100")
                             .font(.title2.bold().monospacedDigit())
-                            .foregroundStyle(data.healthIndex >= 70 ? CDSColors.success : CDSColors.warning)
+                            .foregroundStyle(data.healthIndex >= 70 ? CDSColors.inkPrimary(scheme) : CDSColors.warning)
                         ProgressView(value: Double(data.healthIndex) / 100.0)
-                            .tint(CDSColors.success)
+                            .tint(CDSColors.inkSecondary(scheme))
                         Text("早八 \(data.early8Days) 天 · 晚课 \(data.lateDays) 天")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
@@ -61,9 +61,9 @@ struct InsightsSubView: View {
                         Text("满课压力指数").font(.caption).foregroundStyle(.secondary)
                         Text("\(data.prisonIndex) / 100")
                             .font(.title2.bold().monospacedDigit())
-                            .foregroundStyle(data.prisonIndex >= 60 ? CDSColors.danger : CDSColors.brand)
+                            .foregroundStyle(data.prisonIndex >= 60 ? CDSColors.danger : CDSColors.inkPrimary(scheme))
                         ProgressView(value: Double(data.prisonIndex) / 100.0)
-                            .tint(CDSColors.danger)
+                            .tint(data.prisonIndex >= 60 ? CDSColors.danger : CDSColors.inkSecondary(scheme))
                         Text("最长连堂 \(data.maxConsecutive) 节 · 尴尬空档 \(data.awkwardGaps)")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
@@ -83,7 +83,7 @@ struct InsightsSubView: View {
                     let chartRows = (0..<7).map { (TermCalculator.weekdayName($0 + 1), data.dailyLessons[$0]) }
                     Chart(chartRows, id: \.0) { day, count in
                         BarMark(x: .value("星期", day), y: .value("节数", count))
-                            .foregroundStyle(CDSColors.brand.gradient)
+                            .foregroundStyle(CDSColors.inkSecondary(scheme))
                             .cornerRadius(6)
                     }
                     .frame(height: 150)

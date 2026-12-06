@@ -72,20 +72,6 @@ private struct QuickToolsDrawerSheet: View {
 
     private let cols = [GridItem(.adaptive(minimum: 78), spacing: 14)]
 
-    private func toolTint(for item: QuickAppID) -> [Color] {
-        switch item {
-        case .timetable: return [Color(red: 0.98, green: 0.14, blue: 0.24), Color(red: 1.0, green: 0.34, blue: 0.45)]
-        case .grades, .exams: return [Color(red: 0.25, green: 0.45, blue: 0.98), Color(red: 0.44, green: 0.35, blue: 0.94)]
-        case .cet, .kaoyan: return [Color(red: 0.58, green: 0.25, blue: 0.92), Color(red: 0.85, green: 0.24, blue: 0.62)]
-        case .ujing: return [Color(red: 0.06, green: 0.62, blue: 0.92), Color(red: 0.14, green: 0.76, blue: 0.78)]
-        case .power: return [Color(red: 1.0, green: 0.58, blue: 0.0), Color(red: 0.96, green: 0.36, blue: 0.12)]
-        case .seat: return [Color(red: 0.15, green: 0.72, blue: 0.42), Color(red: 0.08, green: 0.60, blue: 0.56)]
-        case .friends: return [Color(red: 0.95, green: 0.22, blue: 0.48), Color(red: 1.0, green: 0.44, blue: 0.28)]
-        case .notices, .homework: return [Color(red: 0.92, green: 0.18, blue: 0.30), Color(red: 0.72, green: 0.16, blue: 0.58)]
-        default: return [CDSColors.brand, CDSColors.brandAccent]
-        }
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -102,21 +88,12 @@ private struct QuickToolsDrawerSheet: View {
                                     app.triggerQuickApp(rawId)
                                 } label: {
                                     VStack(spacing: 8) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                                .fill(
-                                                    LinearGradient(
-                                                        colors: toolTint(for: item),
-                                                        startPoint: .topLeading,
-                                                        endPoint: .bottomTrailing
-                                                    )
-                                                )
-                                            Image(systemName: item.systemImage)
-                                                .font(.system(size: 20, weight: .semibold))
-                                                .foregroundStyle(Color.white)
-                                        }
-                                        .frame(width: 52, height: 52)
-                                        .shadow(color: (toolTint(for: item).first ?? CDSColors.brand).opacity(0.28), radius: 8, y: 4)
+                                        Image(systemName: item.systemImage)
+                                            .font(.title3.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .frame(width: 48, height: 48)
+                                            .background(CDSColors.card(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            .accessibilityHidden(true)
 
                                         Text(item.label)
                                             .font(.caption.weight(.medium))
@@ -144,11 +121,10 @@ private struct QuickToolsDrawerSheet: View {
                                 PickupLauncher.open(id: target.id)
                             } label: {
                                 HStack(spacing: 10) {
-                                    Text(target.badge)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(Color.white)
-                                        .frame(width: 30, height: 30)
-                                        .background(CDSColors.brandGradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    Image(systemName: target.title.contains("待取") ? "tray" : "qrcode")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 24)
+                                        .accessibilityHidden(true)
                                     Text(target.title)
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(CDSColors.inkPrimary(scheme))

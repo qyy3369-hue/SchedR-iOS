@@ -30,8 +30,8 @@ struct ScoresSubView: View {
                 // Summary metrics
                 HStack(spacing: 10) {
                     MetricBox(title: "加权平均分", value: stats.weightedAverage.map { String(format: "%.2f", $0) } ?? "--", accent: CDSColors.brandForeground(scheme))
-                    MetricBox(title: "加权绩点", value: stats.weightedGPA.map { String(format: "%.3f", $0) } ?? "--", accent: CDSColors.success)
-                    MetricBox(title: "总学分", value: String(format: "%.1f", stats.totalCredits), accent: CDSColors.warning)
+                    MetricBox(title: "加权绩点", value: stats.weightedGPA.map { String(format: "%.3f", $0) } ?? "--", accent: CDSColors.inkPrimary(scheme))
+                    MetricBox(title: "总学分", value: String(format: "%.1f", stats.totalCredits), accent: CDSColors.inkPrimary(scheme))
                 }
 
                 // Distribution chart
@@ -45,16 +45,16 @@ struct ScoresSubView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        let bands: [(String, Int, Color)] = [
-                            ("90+", stats.excellentCount, CDSColors.success),
-                            ("80-89", stats.goodCount, CDSColors.brand),
-                            ("70-79", stats.middleCount, CDSColors.brandAccent),
-                            ("60-69", stats.passBandCount, CDSColors.warning),
-                            ("<60", stats.failBandCount, CDSColors.danger)
+                        let bands = [
+                            ("90+", stats.excellentCount),
+                            ("80-89", stats.goodCount),
+                            ("70-79", stats.middleCount),
+                            ("60-69", stats.passBandCount),
+                            ("<60", stats.failBandCount)
                         ]
-                        Chart(bands, id: \.0) { label, count, color in
+                        Chart(bands, id: \.0) { label, count in
                             BarMark(x: .value("分数段", label), y: .value("门数", count))
-                                .foregroundStyle(color.gradient)
+                                .foregroundStyle(label == "<60" ? CDSColors.danger : CDSColors.inkSecondary(scheme))
                                 .cornerRadius(6)
                         }
                         .frame(height: 140)
@@ -117,7 +117,7 @@ struct ScoresSubView: View {
                                     let pass = (item.numericScore ?? 60) >= 60
                                     Text(item.score.isEmpty ? "--" : item.score)
                                         .font(.title3.bold().monospacedDigit())
-                                        .foregroundStyle(pass ? CDSColors.brandForeground(scheme) : CDSColors.danger)
+                                        .foregroundStyle(pass ? CDSColors.inkPrimary(scheme) : CDSColors.danger)
                                     if !item.gpa.isEmpty {
                                         Text("绩点 \(item.gpa)")
                                             .font(.caption2)

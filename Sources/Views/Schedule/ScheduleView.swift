@@ -300,7 +300,7 @@ struct ScheduleView: View {
                         let y = CGFloat(startIdx) * rowHeight + 2
                         let w = colWidth - 4
                         let h = CGFloat(span) * rowHeight - 4
-                        let palette = CDSColors.coursePalette(for: slot.course.name, scheme: scheme)
+                        let palette = CDSColors.coursePalette(scheme)
                         let isActive = inCurrentWeek && !slot.suspended
 
                         Button {

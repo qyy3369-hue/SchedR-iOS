@@ -46,52 +46,6 @@ struct ScalePressButtonStyle: ButtonStyle {
 
 // MARK: - Apple Music Reusable Components
 
-struct AppleMusicHeroCard<Content: View>: View {
-    let colors: [Color]
-    var cornerRadius: CGFloat = 22
-    var padding: CGFloat = 18
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: colors,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-
-            // Subtle ambient radial sheen inspired by Apple Music artwork cards
-            RadialGradient(
-                colors: [Color.white.opacity(0.24), Color.clear],
-                center: .topTrailing,
-                startRadius: 10,
-                endRadius: 210
-            )
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .allowsHitTesting(false)
-
-            content()
-                .padding(padding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.6
-                )
-        )
-        .shadow(color: (colors.first ?? CDSColors.brand).opacity(0.28), radius: 16, y: 8)
-    }
-}
-
 struct GlassPillButton: View {
     let title: String
     var systemImage: String? = nil
@@ -135,30 +89,18 @@ struct GlassPillButton: View {
 }
 
 struct CourseArtworkTile: View {
-    let name: String
+    @Environment(\.colorScheme) private var scheme
     var size: CGFloat = 42
     var cornerRadius: CGFloat = 11
     var icon: String = "book.closed.fill"
     var muted: Bool = false
 
     var body: some View {
-        let colors = muted
-            ? [Color.secondary.opacity(0.35), Color.secondary.opacity(0.22)]
-            : CDSColors.courseArtworkColors(for: name)
-
-        ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-            Image(systemName: icon)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(muted ? 0.75 : 0.95))
-        }
-        .frame(width: size, height: size)
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
-        )
-        .shadow(color: (colors.first ?? .clear).opacity(muted ? 0 : 0.25), radius: 5, y: 2)
+        Image(systemName: icon)
+            .font(.system(size: size * 0.42, weight: .medium))
+            .foregroundStyle(muted ? .tertiary : .secondary)
+            .frame(width: size, height: size)
+            .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 

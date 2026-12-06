@@ -53,9 +53,11 @@ struct AgendaView: View {
 
                     quickAppsStrip
 
-                    campusTopPicksCarousel
+                    campusToolsSection
 
-                    dayTimelineSection
+                    if showTomorrow || !daySlots.isEmpty {
+                        dayTimelineSection
+                    }
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 20)
@@ -142,184 +144,67 @@ struct AgendaView: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: - Apple Music Featured Hero Card
+    // MARK: - Current or next class
 
     private var liveStatusHeroCard: some View {
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
-        let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-
-        var currentSlot: ScheduleSlot? = nil
-        var nextSlot: ScheduleSlot? = nil
-        for slot in activeSlots {
-            guard let sp = periodMap[slot.course.startPeriod],
-                  let ep = periodMap[slot.course.endPeriod] else { continue }
-            if nowMin >= sp.startMinutes && nowMin < ep.endMinutes {
-                currentSlot = slot
-                break
-            } else if sp.startMinutes > nowMin && nextSlot == nil {
-                nextSlot = slot
-            }
+        let components = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let minute = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+        let next = activeSlots.first { slot in
+            (periodMap[slot.course.endPeriod]?.endMinutes ?? 0) > minute
         }
 
         return Group {
-            if let cur = currentSlot,
-               let sp = periodMap[cur.course.startPeriod],
-               let ep = periodMap[cur.course.endPeriod] {
-                let remain = max(1, ep.endMinutes - nowMin)
-                let progress = min(1.0, max(0.0, Double(nowMin - sp.startMinutes) / Double(max(1, ep.endMinutes - sp.startMinutes))))
-
+            if let next, let start = periodMap[next.course.startPeriod], let end = periodMap[next.course.endPeriod] {
+                let isInClass = start.startMinutes <= minute
+                let remaining = max(1, (isInClass ? end.endMinutes : start.startMinutes) - minute)
                 Button {
                     HapticFeedback.light()
-                    selectedCourse = cur.course
+                    selectedCourse = next.course
                 } label: {
-                    AppleMusicHeroCard(colors: CDSColors.heroLiveGradient) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(Color.white)
-                                        .frame(width: 7, height: 7)
-                                    Text("正在上课")
-                                        .font(.caption.weight(.bold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.20), in: Capsule())
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label(isInClass ? "正在上课" : "下一节课", systemImage: "clock")
+                                .foregroundStyle(isInClass ? CDSColors.brandForeground(scheme) : .secondary)
+                            Spacer()
+                            Text(isInClass ? "还剩 \(remaining) 分钟" : "\(remaining) 分钟后开始")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.subheadline.weight(.medium))
 
-                                Spacer()
+                        Text(next.course.name)
+                            .font(.title2.bold())
+                            .foregroundStyle(.primary)
 
-                                Text("还剩 \(remain) 分钟下课")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(Color.white.opacity(0.95))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color.black.opacity(0.22), in: Capsule())
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(cur.course.name)
-                                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-
-                                HStack(spacing: 14) {
-                                    Label("\(sp.startText)-\(ep.endText)", systemImage: "clock.fill")
-                                    if !cur.course.place.isEmpty {
-                                        Label(cur.course.place, systemImage: "mappin.and.ellipse")
-                                    }
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.white.opacity(0.88))
-                                .lineLimit(1)
-                            }
-
-                            // Glowing Apple Music Progress Track
-                            VStack(spacing: 5) {
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(Color.white.opacity(0.25))
-                                        Capsule()
-                                            .fill(Color.white)
-                                            .frame(width: max(10, geo.size.width * CGFloat(progress)))
-                                    }
-                                }
-                                .frame(height: 5)
-
-                                HStack {
-                                    Text("第 \(cur.course.startPeriod)-\(cur.course.endPeriod) 节")
-                                    Spacer()
-                                    Text("\(Int(progress * 100))%")
-                                        .monospacedDigit()
-                                }
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.white.opacity(0.82))
+                        HStack(spacing: 12) {
+                            Text("\(start.startText)–\(end.endText)").monospacedDigit()
+                            if !next.course.place.isEmpty {
+                                Label(next.course.place, systemImage: "mappin")
                             }
                         }
-                    }
-                }
-                .buttonStyle(ScalePressButtonStyle())
-            } else if let nxt = nextSlot,
-                      let sp = periodMap[nxt.course.startPeriod],
-                      let ep = periodMap[nxt.course.endPeriod] {
-                let wait = max(1, sp.startMinutes - nowMin)
-                let isBreak = wait <= 30
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
 
-                Button {
-                    HapticFeedback.light()
-                    selectedCourse = nxt.course
-                } label: {
-                    AppleMusicHeroCard(colors: CDSColors.heroUpcomingGradient) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                HStack(spacing: 5) {
-                                    Image(systemName: isBreak ? "cup.and.saucer.fill" : "sparkles")
-                                        .font(.caption2.weight(.bold))
-                                    Text(isBreak ? "课间休息" : "下一节预告")
-                                        .font(.caption.weight(.bold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.20), in: Capsule())
-
-                                Spacer()
-
-                                Text(wait >= 60 ? "\(wait / 60)小时\(wait % 60)分钟后上课" : "\(wait) 分钟后上课")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(Color.white.opacity(0.95))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color.black.opacity(0.22), in: Capsule())
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(nxt.course.name)
-                                    .font(.system(size: 23, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-
-                                HStack(spacing: 14) {
-                                    Label("第\(nxt.course.startPeriod)-\(nxt.course.endPeriod)节 · \(sp.startText)-\(ep.endText)", systemImage: "clock.fill")
-                                    if !nxt.course.place.isEmpty {
-                                        Label(nxt.course.place, systemImage: "mappin.and.ellipse")
-                                    }
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.white.opacity(0.88))
-                                .lineLimit(1)
-                            }
+                        if isInClass {
+                            ProgressView(value: Double(minute - start.startMinutes), total: Double(max(1, end.endMinutes - start.startMinutes)))
+                                .accessibilityLabel("本节课进度")
                         }
                     }
+                    .multilineTextAlignment(.leading)
+                    .cdsCard(style: app.settings.styleMode, padding: 16)
                 }
-                .buttonStyle(ScalePressButtonStyle())
+                .buttonStyle(.plain)
             } else {
-                AppleMusicHeroCard(colors: CDSColors.heroFreeGradient) {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(activeSlots.isEmpty ? "自在时光" : "今日已收工")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(Color.white.opacity(0.22), in: Capsule())
-
-                            Text(activeSlots.isEmpty ? "今天没有课程安排" : "今日课程已全部结束")
-                                .font(.system(size: 21, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-
-                            Text("去图书馆刷题、看看电费余额或预习明日课程")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Color.white.opacity(0.88))
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: activeSlots.isEmpty ? "sun.max.fill" : "checkmark.seal.fill")
-                            .font(.system(size: 40, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.92))
-                    }
+                HStack(spacing: 13) {
+                    Image(systemName: "calendar.badge.checkmark")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(activeSlots.isEmpty ? "今天无课" : "今天的课程已结束")
+                        .font(.headline)
+                    Spacer(minLength: 0)
                 }
+                .cdsCard(style: app.settings.styleMode, padding: 16)
             }
         }
         .padding(.horizontal, 16)
@@ -339,7 +224,7 @@ struct AgendaView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: item.systemImage)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                                    .foregroundStyle(.secondary)
                                 Text(item.label)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(CDSColors.inkPrimary(scheme))
@@ -358,138 +243,63 @@ struct AgendaView: View {
         }
     }
 
-    // MARK: - Apple Music "Top Picks" Horizontal Campus Carousel
+    // MARK: - Campus tools
 
-    private var campusTopPicksCarousel: some View {
+    private var campusToolsSection: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack {
-                Text("校园精选")
+                Text("校园工具")
                     .font(.title3.bold())
-                    .foregroundStyle(CDSColors.inkPrimary(scheme))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button {
+                Button("全部工具") {
                     HapticFeedback.light()
                     app.showToolsSheet = true
-                } label: {
-                    Text("全部工具")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CDSColors.brandForeground(scheme))
                 }
-                .buttonStyle(.plain)
+                .font(.subheadline)
             }
-            .padding(.horizontal, 16)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    campusArtworkTile(
-                        route: .power,
-                        eyebrow: "DORM POWER",
-                        title: "宿舍电费",
-                        metric: app.powerState.battery.isEmpty ? "绑定查询" : "\(app.powerState.battery) 度",
-                        subtitle: app.powerState.airMoney.isEmpty ? "照明 / 空调电费" : "空调 ¥\(app.powerState.airMoney)",
-                        icon: "bolt.fill",
-                        colors: [Color(red: 1.0, green: 0.56, blue: 0.05), Color(red: 0.94, green: 0.28, blue: 0.14)]
-                    )
-
-                    campusArtworkTile(
-                        route: .seat,
-                        eyebrow: "LIBRARY",
-                        title: "座位预约",
-                        metric: "图书馆自习",
-                        subtitle: "预约 · 扫码签到 · 暂离",
-                        icon: "chair.lounge.fill",
-                        colors: [Color(red: 0.16, green: 0.42, blue: 0.96), Color(red: 0.44, green: 0.28, blue: 0.92)]
-                    )
-
-                    let unread = app.chaoxingData.notices.filter(\.unread).count
-                    campusArtworkTile(
-                        route: .chaoxing,
-                        eyebrow: "CHAOXING",
-                        title: "学习通",
-                        metric: app.chaoxingData.loggedIn ? "\(unread) 条未读" : "登录同步",
-                        subtitle: "通知中心 · 原生交作业",
-                        icon: "bell.badge.fill",
-                        colors: [Color(red: 0.98, green: 0.14, blue: 0.24), Color(red: 0.78, green: 0.12, blue: 0.48)]
-                    )
-
-                    campusArtworkTile(
-                        route: .friends(focusId: nil),
-                        eyebrow: "FRIENDS",
-                        title: "好友课表",
-                        metric: "\(app.friends.count) 位好友",
-                        subtitle: "好友码分享 · 找共同空闲",
-                        icon: "person.2.fill",
-                        colors: [Color(red: 0.10, green: 0.72, blue: 0.45), Color(red: 0.06, green: 0.56, blue: 0.64)]
-                    )
-                }
-                .padding(.horizontal, 16)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
+                campusTool(
+                    route: .power, title: "宿舍电费",
+                    detail: app.powerState.battery.isEmpty ? "照明与空调" : "\(app.powerState.battery) 度",
+                    icon: "bolt"
+                )
+                campusTool(route: .seat, title: "图书馆", detail: "座位预约", icon: "chair.lounge")
+                let unread = app.chaoxingData.notices.filter(\.unread).count
+                campusTool(
+                    route: .chaoxing, title: "学习通",
+                    detail: app.chaoxingData.loggedIn ? "\(unread) 条未读通知" : "登录同步",
+                    icon: "bell"
+                )
+                campusTool(
+                    route: .friends(focusId: nil), title: "好友课表",
+                    detail: "\(app.friends.count) 位好友", icon: "person.2"
+                )
             }
         }
+        .padding(.horizontal, 16)
     }
 
-    private func campusArtworkTile(
-        route: AppRoute,
-        eyebrow: String,
-        title: String,
-        metric: String,
-        subtitle: String,
-        icon: String,
-        colors: [Color]
-    ) -> some View {
+    private func campusTool(route: AppRoute, title: String, detail: String, icon: String) -> some View {
         NavigationLink(value: route) {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous)
-                    .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-
-                RadialGradient(
-                    colors: [Color.white.opacity(0.24), Color.clear],
-                    center: .topTrailing,
-                    startRadius: 4,
-                    endRadius: 110
-                )
-                .clipShape(RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text(eyebrow)
-                            .tracking(0.5)
-                            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.82))
-                        Spacer()
-                        Image(systemName: icon)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Color.white.opacity(0.20), in: Circle())
-                    }
-
-                    Spacer(minLength: 10)
-
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.86))
-
-                    Text(metric)
-                        .font(.system(size: 19, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.top, 1)
-
-                    Text(subtitle)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.82))
-                        .lineLimit(1)
-                        .padding(.top, 3)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.title3)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
                 }
-                .padding(14)
+                .accessibilityHidden(true)
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
             }
-            .frame(width: 162, height: 132)
-            .overlay(
-                RoundedRectangle(cornerRadius: app.settings.styleMode.cardRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.24), lineWidth: 0.5)
-            )
-            .shadow(color: (colors.first ?? CDSColors.brand).opacity(0.24), radius: 10, y: 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .cdsCard(style: app.settings.styleMode)
         }
         .buttonStyle(ScalePressButtonStyle())
     }
@@ -525,7 +335,6 @@ struct AgendaView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 CourseArtworkTile(
-                                    name: slot.course.name,
                                     size: 44,
                                     cornerRadius: 12,
                                     icon: slot.suspended ? "pause.fill" : "book.closed.fill",

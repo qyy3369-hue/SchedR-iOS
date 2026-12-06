@@ -23,21 +23,11 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 14) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: CDSColors.heroLiveGradient,
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 56, height: 56)
-                                .shadow(color: CDSColors.brand.opacity(0.30), radius: 10, y: 4)
-                            Image(systemName: app.settings.account.isEmpty ? "person.fill" : "graduationcap.fill")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(Color.white)
-                        }
+                        Image(systemName: app.settings.account.isEmpty ? "person.crop.circle" : "person.crop.circle.fill")
+                            .font(.system(size: 48))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(displayName)
@@ -72,23 +62,23 @@ struct ProfileView: View {
 
                     profileSection("校园工具") {
                         NavigationLink(value: AppRoute.power) {
-                            linkRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill", color: .orange)
+                            linkRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill")
                         }
 
                         NavigationLink(value: AppRoute.seat) {
-                            linkRow(title: "图书馆座位预约与扫码签到", systemImage: "chair.lounge.fill", color: .indigo)
+                            linkRow(title: "图书馆座位预约与扫码签到", systemImage: "chair.lounge.fill")
                         }
 
                         NavigationLink(value: AppRoute.chaoxing) {
-                            linkRow(title: "学习通通知中心", systemImage: "bell.badge.fill", color: CDSColors.brand)
+                            linkRow(title: "学习通通知中心", systemImage: "bell.badge.fill")
                         }
 
                         NavigationLink(value: AppRoute.homework) {
-                            linkRow(title: "学习通作业作答与提交", systemImage: "pencil.and.list.clipboard", color: .pink)
+                            linkRow(title: "学习通作业作答与提交", systemImage: "pencil.and.list.clipboard")
                         }
 
                         NavigationLink(value: AppRoute.friends(focusId: nil)) {
-                            linkRow(title: "好友课表与共同空闲", systemImage: "person.2.fill", color: .green)
+                            linkRow(title: "好友课表与共同空闲", systemImage: "person.2.fill")
                         }
                     }
 
@@ -99,13 +89,7 @@ struct ProfileView: View {
                                 PickupLauncher.open(id: t.id)
                             } label: {
                                 HStack(spacing: 12) {
-                                    Text(t.badge)
-                                        .font(.caption.bold())
-                                        .foregroundStyle(Color.white)
-                                        .frame(width: 28, height: 28)
-                                        .background(CDSColors.brandGradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                    Text(t.title)
-                                        .foregroundStyle(CDSColors.inkPrimary(scheme))
+                                    iconRow(title: t.title, systemImage: t.title.contains("待取") ? "tray" : "qrcode")
                                     Spacer()
                                     Image(systemName: "arrow.up.right.square")
                                         .font(.caption)
@@ -117,19 +101,19 @@ struct ProfileView: View {
 
                     profileSection("个性化与系统设置") {
                         NavigationLink { AppearanceSettingsView() } label: {
-                            linkRow(title: "外观主题与底栏排序", systemImage: "paintbrush.fill", color: .purple)
+                            linkRow(title: "外观主题与底栏排序", systemImage: "paintbrush.fill")
                         }
                         NavigationLink { QuickAppsSettingsView() } label: {
-                            linkRow(title: "常用工具与抽屉配置", systemImage: "square.grid.2x2.fill", color: .blue)
+                            linkRow(title: "常用工具与抽屉配置", systemImage: "square.grid.2x2.fill")
                         }
                         NavigationLink { ReminderSettingsView() } label: {
-                            linkRow(title: "上课本地通知提醒", systemImage: "bell.and.waves.left.and.right.fill", color: .red)
+                            linkRow(title: "上课本地通知提醒", systemImage: "bell.and.waves.left.and.right.fill")
                         }
                         NavigationLink { BackupSettingsView() } label: {
-                            linkRow(title: "数据整包备份与恢复 (ZIP)", systemImage: "externaldrive.badge.timemachine", color: .teal)
+                            linkRow(title: "数据整包备份与恢复 (ZIP)", systemImage: "externaldrive.badge.timemachine")
                         }
                         NavigationLink { OCRAndAdvancedSettingsView() } label: {
-                            linkRow(title: "验证码 OCR 诊断与高级设置", systemImage: "waveform.path.ecg", color: .gray)
+                            linkRow(title: "验证码 OCR 诊断与高级设置", systemImage: "waveform.path.ecg")
                         }
                     }
 
@@ -147,7 +131,7 @@ struct ProfileView: View {
                             }
                         } label: {
                             HStack {
-                                iconRow(title: "在 SideStore 中订阅软件源", systemImage: "plus.app.fill", color: .indigo)
+                                iconRow(title: "在 SideStore 中订阅软件源", systemImage: "plus.app.fill")
                                 Spacer()
                                 Image(systemName: "arrow.up.right.square")
                                     .font(.caption)
@@ -161,7 +145,7 @@ struct ProfileView: View {
                             app.showToast("已复制 SideStore 软件源地址")
                         } label: {
                             HStack {
-                                iconRow(title: "复制 SideStore 软件源地址", systemImage: "doc.on.doc.fill", color: .blue)
+                                iconRow(title: "复制 SideStore 软件源地址", systemImage: "doc.on.doc.fill")
                                 Spacer()
                                 Text("source.json")
                                     .font(.caption.monospaced())
@@ -186,7 +170,7 @@ struct ProfileView: View {
                             }
                         } label: {
                             HStack {
-                                iconRow(title: "检查新版本 IPA", systemImage: "arrow.down.circle.fill", color: CDSColors.brand)
+                                iconRow(title: "检查新版本 IPA", systemImage: "arrow.down.circle.fill")
                                 Spacer()
                                 if checkingUpdate {
                                     ProgressView()
@@ -203,12 +187,15 @@ struct ProfileView: View {
                                 HapticFeedback.light()
                                 showLoginSheet = true
                             } label: {
-                                Text("重新登录 / 切换教务账号")
-                                    .foregroundStyle(CDSColors.brandForeground(scheme))
+                                iconRow(title: "重新登录 / 切换教务账号", systemImage: "arrow.clockwise.circle")
                             }
 
-                            Button("退出教务账号", role: .destructive) {
+                            Button(role: .destructive) {
                                 showLogoutConfirm = true
+                            } label: {
+                                Label("退出教务账号", systemImage: "rectangle.portrait.and.arrow.right")
+                                    .foregroundStyle(CDSColors.danger)
+                                    .frame(minHeight: 44)
                             }
                         }
                     }
@@ -243,9 +230,9 @@ struct ProfileView: View {
         }
     }
 
-    private func linkRow(title: String, systemImage: String, color: Color) -> some View {
+    private func linkRow(title: String, systemImage: String) -> some View {
         HStack {
-            iconRow(title: title, systemImage: systemImage, color: color)
+            iconRow(title: title, systemImage: systemImage)
             Spacer()
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -256,15 +243,16 @@ struct ProfileView: View {
         .contentShape(Rectangle())
     }
 
-    private func iconRow(title: String, systemImage: String, color: Color) -> some View {
+    private func iconRow(title: String, systemImage: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: 28, height: 28)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 28)
+                .accessibilityHidden(true)
             Text(title)
-                .foregroundStyle(CDSColors.inkPrimary(scheme))
+                .foregroundStyle(.primary)
         }
+        .frame(minHeight: 44)
     }
 }

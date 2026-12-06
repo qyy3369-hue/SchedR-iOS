@@ -1,63 +1,30 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Apple Music Ambient Glow Background
-
-private struct AppleMusicAmbientBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            CDSColors.canvas(scheme)
-                .ignoresSafeArea()
-
-            // Soft full-bleed Apple Music radial artwork aura at top edge
-            RadialGradient(
-                colors: [
-                    CDSColors.brand.opacity(scheme == .dark ? 0.42 : 0.22),
-                    CDSColors.brandAccent.opacity(scheme == .dark ? 0.20 : 0.10),
-                    Color(red: 0.45, green: 0.20, blue: 0.90).opacity(scheme == .dark ? 0.14 : 0.05),
-                    Color.clear
-                ],
-                center: UnitPoint(x: 0.5, y: -0.05),
-                startRadius: 16,
-                endRadius: 360
-            )
-            .frame(height: 380)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
-    }
-}
-
 // MARK: - Welcome View
 
 struct WelcomeView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.colorScheme) private var scheme
 
-    private let features: [(icon: String, colors: [Color], title: String, desc: String)] = [
+    private let features: [(icon: String, title: String, desc: String)] = [
         (
             "calendar",
-            [Color(red: 0.98, green: 0.14, blue: 0.24), Color(red: 1.0, green: 0.34, blue: 0.45)],
             "天工大 URP 教务一键同步",
             "自动识别验证码获取课表、成绩与考试，支持单双周、调课与本地提醒"
         ),
         (
             "bolt.fill",
-            [Color(red: 1.0, green: 0.58, blue: 0.0), Color(red: 0.96, green: 0.36, blue: 0.12)],
             "宿舍照明 + 空调双电费",
             "30 天消耗趋势曲线、预计可用天数与快捷充值入口"
         ),
         (
             "graduationcap.fill",
-            [Color(red: 0.25, green: 0.45, blue: 0.98), Color(red: 0.48, green: 0.32, blue: 0.94)],
             "学习通作业、通知与座位预约",
             "原生作答与上传图片、图书馆座位预约和扫码签到"
         ),
         (
             "washer.fill",
-            [Color(red: 0.06, green: 0.62, blue: 0.92), Color(red: 0.16, green: 0.78, blue: 0.68)],
             "U净校园生活全套集成",
             "洗衣房、饮水机、洗浴预约与蓝牙直连吹风机"
         )
@@ -65,7 +32,7 @@ struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            AppleMusicAmbientBackdrop()
+            CDSColors.canvas(scheme).ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 26) {
@@ -73,13 +40,7 @@ struct WelcomeView: View {
                     VStack(spacing: 16) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: CDSColors.heroLiveGradient,
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                                .fill(CDSColors.brandGradient)
                                 .frame(width: 82, height: 82)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -111,21 +72,11 @@ struct WelcomeView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(features.enumerated()), id: \.offset) { idx, item in
                             HStack(alignment: .center, spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: item.colors,
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                    Image(systemName: item.icon)
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                }
-                                .frame(width: 42, height: 42)
-                                .shadow(color: (item.colors.first ?? CDSColors.brand).opacity(0.24), radius: 6, y: 3)
+                                Image(systemName: item.icon)
+                                    .font(.body)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 32)
+                                    .accessibilityHidden(true)
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.title)
@@ -227,7 +178,7 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppleMusicAmbientBackdrop()
+                CDSColors.canvas(scheme).ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 24) {

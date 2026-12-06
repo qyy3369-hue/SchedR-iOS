@@ -11,25 +11,6 @@ enum CDSColors {
     static let success = Color(red: 0.188, green: 0.722, blue: 0.349)       // #30B859
     static let warning = Color(red: 1.000, green: 0.584, blue: 0.000)       // #FF9500
 
-    // Apple Music Album-Art Multi-Stop Gradients
-    static let heroLiveGradient: [Color] = [
-        Color(red: 0.980, green: 0.141, blue: 0.235),
-        Color(red: 0.910, green: 0.118, blue: 0.420),
-        Color(red: 0.580, green: 0.165, blue: 0.855)
-    ]
-
-    static let heroUpcomingGradient: [Color] = [
-        Color(red: 0.145, green: 0.388, blue: 0.922),
-        Color(red: 0.369, green: 0.361, blue: 0.902),
-        Color(red: 0.686, green: 0.322, blue: 0.871)
-    ]
-
-    static let heroFreeGradient: [Color] = [
-        Color(red: 0.047, green: 0.529, blue: 0.945),
-        Color(red: 0.165, green: 0.690, blue: 0.847),
-        Color(red: 0.176, green: 0.769, blue: 0.525)
-    ]
-
     static let brandGradient: LinearGradient = LinearGradient(
         colors: [brand, brandAccent],
         startPoint: .topLeading,
@@ -80,40 +61,10 @@ enum CDSColors {
             : Color(red: 0.980, green: 0.141, blue: 0.235).opacity(0.10)
     }
 
-    /// 12 deterministic Apple-tuned vibrant hues for courses & album-art tiles.
-    private static let hues: [Double] = [348, 16, 36, 145, 174, 198, 214, 236, 262, 286, 316, 334]
-
-    private static func hueIndex(for name: String) -> Int {
-        var hash: UInt64 = 5381
-        for b in name.utf8 { hash = ((hash << 5) &+ hash) &+ UInt64(b) }
-        return Int(hash % UInt64(hues.count))
+    static func coursePalette(_ scheme: ColorScheme) -> (bg: Color, fg: Color, border: Color) {
+        (card(scheme), inkPrimary(scheme), hairline(scheme))
     }
 
-    static func coursePalette(for name: String, scheme: ColorScheme) -> (bg: Color, fg: Color, border: Color) {
-        let hue = hues[hueIndex(for: name)] / 360.0
-        if scheme == .dark {
-            let bg = Color(hue: hue, saturation: 0.52, brightness: 0.26)
-            let fg = Color(hue: hue, saturation: 0.22, brightness: 0.96)
-            let border = Color(hue: hue, saturation: 0.55, brightness: 0.48).opacity(0.55)
-            return (bg, fg, border)
-        } else {
-            let bg = Color(hue: hue, saturation: 0.16, brightness: 0.97)
-            let fg = Color(hue: hue, saturation: 0.78, brightness: 0.36)
-            let border = Color(hue: hue, saturation: 0.32, brightness: 0.86)
-            return (bg, fg, border)
-        }
-    }
-
-    /// Vibrant Apple Music album-art gradient pair for a given course name.
-    static func courseArtworkColors(for name: String) -> [Color] {
-        let idx = hueIndex(for: name)
-        let h1 = hues[idx] / 360.0
-        let h2 = (hues[idx] + 24).truncatingRemainder(dividingBy: 360.0) / 360.0
-        return [
-            Color(hue: h1, saturation: 0.78, brightness: 0.92),
-            Color(hue: h2, saturation: 0.85, brightness: 0.68)
-        ]
-    }
 }
 
 extension StyleMode {
