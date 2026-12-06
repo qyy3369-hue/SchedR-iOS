@@ -450,17 +450,19 @@ struct SeatView: View {
         let request = detailRequest
         let start = startSlotIdx
         let end = endSlotIdx
-        usedSeats = nil
+        let startTime = slots[start].startTime
+        let endTime = slots[end].endTime
+        usedSeats = availability?.occupiedSeats(start: startTime, end: endTime)
         let occupied = await SeatClient.shared.fetchUsedSeats(
             roomId: room.id,
             day: day,
-            startTime: slots[start].startTime,
-            endTime: slots[end].endTime,
+            startTime: startTime,
+            endTime: endTime,
             config: app.chaoxingData.seatConfig
         )
         guard detailRequest == request, day == targetDayISO, selectedRoom?.id == room.id,
               start == startSlotIdx, end == endSlotIdx else { return }
-        usedSeats = occupied
+        if let occupied { usedSeats = occupied }
     }
 
     private func submitReserve(room: SeatRoom, start: String, end: String) async {

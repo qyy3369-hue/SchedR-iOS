@@ -138,6 +138,14 @@ struct SeatDayAvailability {
     let dayStartMs: Int64
     let occupied: [Int: [Range<Int64>]]?
 
+    func occupiedSeats(start: String, end: String) -> Set<String>? {
+        guard let occupied, let start = timestamp(start), let end = timestamp(end), start < end else { return nil }
+        let requested = start..<end
+        return Set(occupied.compactMap { seat, reservations in
+            reservations.contains(where: { $0.overlaps(requested) }) ? String(format: "%03d", seat) : nil
+        })
+    }
+
     func availableWindows(seatNum: String, nowMs: Int64) -> [SeatSlot]? {
         guard let seat = Int(seatNum), let occupied else { return nil }
         let reservations = occupied[seat, default: []]
