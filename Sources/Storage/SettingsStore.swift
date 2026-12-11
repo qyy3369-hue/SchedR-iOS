@@ -97,7 +97,7 @@ struct AppSettings: Codable, Hashable {
     var campusTools: [String]?
 
     var resolvedCampusTools: [QuickAppID] {
-        let defaults: [QuickAppID] = [.freeClassroom, .power, .seat, .notices, .friends]
+        let defaults: [QuickAppID] = [.express, .freeClassroom, .power, .seat, .notices, .friends]
         guard let campusTools else { return defaults }
         var seen = Set<QuickAppID>()
         return campusTools.compactMap(QuickAppID.init(rawValue:)).filter { seen.insert($0).inserted }

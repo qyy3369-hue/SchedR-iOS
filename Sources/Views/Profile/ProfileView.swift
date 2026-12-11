@@ -61,6 +61,10 @@ struct ProfileView: View {
                     .cdsCard(style: app.settings.styleMode, padding: 16)
 
                     profileSection("校园工具") {
+                        NavigationLink(value: AppRoute.express(initialTab: 0)) {
+                            linkRow(title: "快递聚合（身份码 · 包裹查件）", systemImage: "shippingbox.fill", accent: AppRoute.express(initialTab: 0).iconAccent)
+                        }
+
                         NavigationLink(value: AppRoute.freeClassroom) {
                             linkRow(title: "空闲教室查询（实时空位）", systemImage: "building.2.fill", accent: AppRoute.freeClassroom.iconAccent)
                         }
@@ -87,6 +91,9 @@ struct ProfileView: View {
                     }
 
                     profileSection("快递取件码") {
+                        NavigationLink(value: AppRoute.express(initialTab: 1)) {
+                            linkRow(title: "多平台包裹与身份码（拼多多/淘宝/京东/顺丰）", systemImage: "qrcode.viewfinder", accent: .amber)
+                        }
                         ForEach(PickupLauncher.all) { t in
                             Button {
                                 HapticFeedback.light()

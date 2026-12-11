@@ -286,6 +286,9 @@ struct AgendaView: View {
     private func campusTool(_ item: QuickAppID) -> some View {
         let content: (title: String, detail: String?, icon: String)
         switch item {
+        case .express:
+            let waitCount = ExpressManager.shared.count(for: .wait)
+            content = ("快递聚合", waitCount > 0 ? "\(waitCount) 件待取" : "身份码与包裹", "shippingbox")
         case .freeClassroom:
             content = ("空闲教室", "教务实时空位", "building.2")
         case .power:

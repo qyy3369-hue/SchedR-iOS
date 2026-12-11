@@ -137,6 +137,7 @@ struct BottomBarConfig: Codable, Hashable {
 
 enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     case timetable = "timetable"
+    case express = "express"
     case freeClassroom = "free_classroom"
     case grades = "grades"
     case exams = "exams"
@@ -161,6 +162,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .timetable: return "课程表"
+        case .express: return "快递聚合"
         case .freeClassroom: return "空闲教室"
         case .grades: return "成绩"
         case .exams: return "考试"
@@ -185,6 +187,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .timetable: return "calendar"
+        case .express: return "shippingbox.fill"
         case .freeClassroom: return "building.2.fill"
         case .grades: return "chart.bar.fill"
         case .exams: return "doc.text.fill"
@@ -204,7 +207,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    static let defaults: [String] = ["free_classroom", "timetable", "grades", "power", "ujing", "seat", "homework"]
+    static let defaults: [String] = ["express", "free_classroom", "timetable", "grades", "power", "ujing", "seat", "homework"]
 }
 
 struct BackupManifest: Codable {

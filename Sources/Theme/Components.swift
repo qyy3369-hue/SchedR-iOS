@@ -458,6 +458,8 @@ extension View {
         self.navigationDestination(for: AppRoute.self) { route in
             Group {
                 switch route {
+                case .express(let tab):
+                    ExpressHubView(initialTab: tab)
                 case .freeClassroom:
                     FreeClassroomView()
                 case .power:

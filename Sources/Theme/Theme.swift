@@ -98,7 +98,7 @@ extension QuickAppID {
         case .timetable, .seat: return .blue
         case .ujing, .friends, .freeClassroom: return .teal
         case .grades, .exams, .homework, .cet, .kaoyan, .notices: return .purple
-        case .power, .pddCode, .pddPending, .tbCode, .tbPending, .cainiao, .jd, .xhs: return .amber
+        case .express, .power, .pddCode, .pddPending, .tbCode, .tbPending, .cainiao, .jd, .xhs: return .amber
         }
     }
 }
@@ -106,6 +106,7 @@ extension QuickAppID {
 extension AppRoute {
     var iconAccent: IconAccent {
         switch self {
+        case .express: return .amber
         case .freeClassroom: return .teal
         case .power: return .amber
         case .seat: return .blue

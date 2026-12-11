@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 enum AppRoute: Identifiable, Hashable {
+    case express(initialTab: Int)
     case freeClassroom
     case power
     case seat
@@ -11,6 +12,7 @@ enum AppRoute: Identifiable, Hashable {
 
     var id: String {
         switch self {
+        case .express(let t): return "express-\(t)"
         case .freeClassroom: return "free_classroom"
         case .power: return "power"
         case .seat: return "seat"
@@ -502,6 +504,7 @@ final class AppState: ObservableObject {
         case .cet: studySubTab = 2; selectedTab = .study
         case .kaoyan: studySubTab = 3; selectedTab = .study
         case .ujing: selectedTab = .ujing
+        case .express: navigate(.express(initialTab: 0))
         case .freeClassroom: navigate(.freeClassroom)
         case .power: navigate(.power)
         case .seat: navigate(.seat)
