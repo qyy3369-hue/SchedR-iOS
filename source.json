@@ -39,6 +39,15 @@
       },
       "versions": [
         {
+          "version": "1.0.20",
+          "buildVersion": "20",
+          "date": "2026-12-11T15:51:41Z",
+          "localizedDescription": "feat: 完整移植拼多多+淘宝菜鸟+京东+顺丰快递聚合与身份码模块",
+          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.20/SchedR-iOS.ipa",
+          "size": 3730779,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.19",
           "buildVersion": "19",
           "date": "2026-12-11T15:24:36Z",
@@ -117,15 +126,6 @@
           "localizedDescription": "使用场馆占用数据保留可用座位的预约入口",
           "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.11/SchedR-iOS.ipa",
           "size": 2521048,
-          "minOSVersion": "16.0"
-        },
-        {
-          "version": "1.0.10",
-          "buildVersion": "10",
-          "date": "2026-12-06T08:25:50Z",
-          "localizedDescription": "启用原生玻璃导航，统一卡片样式并展示座位可用时段",
-          "downloadURL": "https://ghfast.top/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v1.0.10/SchedR-iOS.ipa",
-          "size": 2521102,
           "minOSVersion": "16.0"
         }
       ]
