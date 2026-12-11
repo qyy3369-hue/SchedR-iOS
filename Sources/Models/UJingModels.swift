@@ -147,11 +147,22 @@ struct DryerSubDevice: Codable, Hashable, Identifiable {
     var subDeviceId: String
     var index: Int // 1=左, 2=右
     var orderId: String
-    var status: Int = 1 // 1=空闲, 3=忙碌
+    var status: Int = -1 // 1=空闲, 3=忙碌, -1=未知
     var reason: String = ""
 
     var id: String { subDeviceId }
     var label: String { index == 1 ? "左柜 #1" : (index == 2 ? "右柜 #2" : "柜位 #\(index)") }
+    var isIdle: Bool { status == 1 }
+    var isBusy: Bool { status == 3 }
+    /// 服务端报「使用中」但没有关联订单 — 纯 BLE 吹风机机柜常见的状态残留，需蓝牙同步上报刷新。
+    var isStuckBusy: Bool { status == 3 && (orderId.isEmpty || orderId == "0") }
+    var statusLabel: String {
+        if status == -1 { return "状态未知" }
+        if isStuckBusy { return "状态待同步" }
+        if isBusy { return "使用中" }
+        if isIdle { return "空闲" }
+        return "不可用(\(status))"
+    }
 }
 
 struct DryerModelOption: Codable, Hashable, Identifiable {
@@ -159,6 +170,23 @@ struct DryerModelOption: Codable, Hashable, Identifiable {
     var name: String
     var timeMinutes: Int
     var priceYuan: Double
+    var workModelId: Int = 1
+}
+
+struct DryerRunningOrder: Hashable, Identifiable {
+    var orderId: String
+    var subDeviceId: String
+    var deviceIndex: Int
+    var storeName: String
+    var workModel: String
+    var status: String
+    var statusRemark: String
+    var payFlag: Int
+    var priceYuan: Double
+    var remainTimeSec: Int
+
+    var id: String { orderId }
+    var isPaid: Bool { payFlag == 1 || payFlag == 2 }
 }
 
 struct DryerHubInfo: Hashable {

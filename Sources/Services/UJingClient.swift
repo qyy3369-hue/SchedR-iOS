@@ -648,14 +648,31 @@ final class UJingClient {
         var subs: [DryerSubDevice] = []
         for s in rawSubs {
             let sid = "\(s["subDeviceId"] ?? "")"
-            let idx = (s["index"] as? Int) ?? 1
-            let oid = "\(s["orderId"] ?? "")"
-            var st = 1
+            let idx = (s["index"] as? Int) ?? Int("\(s["index"] ?? "")") ?? (subs.count + 1)
+            let rawOid = "\(s["orderId"] ?? "")".trimmingCharacters(in: .whitespacesAndNewlines)
+            let oid = (rawOid == "<null>" || rawOid == "nil") ? "" : rawOid
+            // 绝不默认置为 1（空闲）：查询失败或返回非 0 码时置为 -1 / 3，避免误导用户以为空闲而下单报使用中
+            var st = -1
             var reason = ""
-            if let stRes = try? await request(channel: "FA", method: "GET", path: "controlBox/devices/\(sid)/status", token: token),
-               let sd = stRes.data as? [String: Any] {
-                st = (sd["status"] as? Int) ?? 1
-                reason = (sd["reason"] as? String) ?? ""
+            do {
+                let stRes = try await request(channel: "FA", method: "GET", path: "controlBox/devices/\(sid)/status", token: token)
+                if let sd = stRes.data as? [String: Any] {
+                    if let intSt = sd["status"] as? Int {
+                        st = intSt
+                    } else if let numSt = sd["status"] as? NSNumber {
+                        st = numSt.intValue
+                    } else if let strSt = sd["status"] as? String, let parsed = Int(strSt) {
+                        st = parsed
+                    }
+                    reason = (sd["reason"] as? String) ?? ""
+                }
+            } catch let UJingError.api(code, msg) {
+                reason = msg
+                if code == 1213 || msg.contains("使用") || msg.contains("运行") {
+                    st = 3
+                }
+            } catch {
+                reason = error.localizedDescription
             }
             subs.append(DryerSubDevice(subDeviceId: sid, index: idx, orderId: oid, status: st, reason: reason))
         }
@@ -665,27 +682,74 @@ final class UJingClient {
     func fetchDryerModels(token: String, subDeviceId: String) async throws -> [DryerModelOption] {
         let res = try await request(channel: "FA", method: "GET", path: "controlBox/devices/\(subDeviceId)/model", token: token)
         guard let d = res.data as? [String: Any], let list = d["workModels"] as? [[String: Any]] else { return [] }
+        let wmId = (d["workModelId"] as? Int) ?? Int("\(d["workModelId"] ?? "")") ?? 1
         return list.map { m in
             DryerModelOption(
                 id: "\(m["id"] ?? "")",
                 name: (m["workModel"] as? String) ?? "吹风",
                 timeMinutes: (m["time"] as? Int) ?? 5,
-                priceYuan: (m["washPrice"] as? Double) ?? 0
+                priceYuan: (m["washPrice"] as? Double) ?? 0,
+                workModelId: wmId > 0 ? wmId : 1
             )
         }
     }
 
-    func createDryerOrder(token: String, hubId: String, subId: String, priceTagId: String) async throws -> String {
+    func createDryerOrder(token: String, hubId: String, subId: String, priceTagId: String, hubDeviceModelId: Int = 1) async throws -> String {
         let res = try await request(channel: "FA", method: "POST", path: "controlBox/orders/create", body: [
             "hubDeviceId": hubId,
             "subDeviceId": subId,
-            "hubDeviceModelId": 1,
+            "hubDeviceModelId": hubDeviceModelId,
             "hubPriceTagId": Int(priceTagId) ?? priceTagId
         ], token: token)
         guard let d = res.data as? [String: Any], let oid = d["orderId"] else {
             throw UJingError.api(code: -1, message: "创建吹风订单失败")
         }
         return "\(oid)"
+    }
+
+    func fetchDryerRunningOrders(token: String) async -> [DryerRunningOrder] {
+        guard let res = try? await request(channel: "FA", method: "GET", path: "controlBox/orders/running", token: token) else {
+            return []
+        }
+        var rawList: [[String: Any]] = []
+        if let arr = res.data as? [[String: Any]] {
+            rawList = arr
+        } else if let dict = res.data as? [String: Any] {
+            for key in ["list", "orders", "rows", "records", "data"] {
+                if let arr = dict[key] as? [[String: Any]] {
+                    rawList = arr
+                    break
+                }
+            }
+            if rawList.isEmpty, dict["orderId"] != nil {
+                rawList = [dict]
+            }
+        }
+        return rawList.compactMap { r in
+            let oid = "\(r["orderId"] ?? r["id"] ?? "")".trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !oid.isEmpty, oid != "0", oid != "<null>" else { return nil }
+            let price = (r["payPrice"] as? Double) ?? (r["orderPrice"] as? Double) ?? (r["washPrice"] as? Double) ?? 0
+            return DryerRunningOrder(
+                orderId: oid,
+                subDeviceId: "\(r["subDeviceId"] ?? r["deviceId"] ?? "")",
+                deviceIndex: (r["deviceIndex"] as? Int) ?? (r["index"] as? Int) ?? 1,
+                storeName: (r["storeName"] as? String) ?? "吹风机",
+                workModel: (r["workModel"] as? String) ?? (r["workModelName"] as? String) ?? "",
+                status: "\(r["status"] ?? "")",
+                statusRemark: (r["statusRemark"] as? String) ?? "进行中",
+                payFlag: (r["payFlag"] as? Int) ?? 0,
+                priceYuan: price,
+                remainTimeSec: (r["remainTime"] as? Int) ?? 0
+            )
+        }
+    }
+
+    func cancelDryerOrder(token: String, orderId: String) async throws {
+        do {
+            _ = try await request(channel: "FA", method: "POST", path: "controlBox/orders/\(orderId)/cancel", body: ["orderId": orderId], token: token)
+        } catch {
+            _ = try await request(channel: "FA", method: "POST", path: "orders/\(orderId)/cancel", body: ["orderId": orderId], token: token)
+        }
     }
 
     func fetchBLECommands(token: String, type: String, mac: String, deviceIndex: Int) async throws -> [BLECommandPacket] {

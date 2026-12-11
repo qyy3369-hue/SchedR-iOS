@@ -583,6 +583,158 @@ final class URPClient {
         return Self.parseExamHTML(html)
     }
 
+    // MARK: - Free Classrooms (天工大 URP 空闲教室)
+
+    /// 快速拉取指定校区的教学楼列表（不含教室，无需先 POST 切校区）。
+    func fetchFreeClassroomBuildings(campusNo: String) async throws -> [FreeBuilding] {
+        let q = campusNo.trimmingCharacters(in: .whitespacesAndNewlines)
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? campusNo
+        let path = "/student/teachingResources/freeClassroom/queryCodeTeaBuildingList?xqh=\(q)"
+        let (data, http) = try await sendWithSchemeFallback(allowRedirects: true, timeout: 12) { base in
+            guard let url = URL(string: "\(base)\(path)") else { throw URPError.invalidURL }
+            var req = URLRequest(url: url)
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("\(base)/student/teachingResources/freeClassroom/index", forHTTPHeaderField: "Referer")
+            req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            return req
+        }
+        let finalURL = http.url?.absoluteString.lowercased() ?? ""
+        let text = String(data: data, encoding: .utf8) ?? ""
+        if finalURL.contains("/login") || finalURL.contains("gotologin")
+            || text.contains("j_spring_security_check") || text.contains("j_captcha") {
+            throw URPError.needLogin
+        }
+        guard http.statusCode == 200,
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw URPError.parse("获取教学楼列表失败（HTTP \(http.statusCode)）")
+        }
+        var seen = Set<String>()
+        var result: [FreeBuilding] = []
+        for item in arr {
+            let ident = (item["id"] as? [String: Any]) ?? [:]
+            let bno = Self.str(ident["teachingBuildingNumber"]) ?? Self.str(item["teachingBuildingNumber"]) ?? ""
+            guard !bno.isEmpty, !seen.contains(bno) else { continue }
+            seen.insert(bno)
+            let bname = Self.str(item["teachingBuildingName"]) ?? "教学楼 \(bno)"
+            result.append(FreeBuilding(no: bno, name: bname, rooms: []))
+        }
+        return result
+    }
+
+    /// 查询指定校区、日期偏移（0=今天 1=明天 2=后天）、节次（如 "1,2"）的空闲教室。
+    /// `buildingNo` 非空时只查该栋教学楼（服务端通过 POST position=<campusNo>_<buildingNo> 生效）。
+    func fetchFreeClassrooms(
+        campusNo: String,
+        campusName: String,
+        sections: String,
+        dayplus: Int,
+        needSwitch: Bool = true,
+        buildingNo: String = ""
+    ) async throws -> FreeClassroomResult {
+        let sec = sections.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "1,2" : sections.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bNo = buildingNo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pos = "\(campusNo.trimmingCharacters(in: .whitespaces))_\(bNo.isEmpty ? "n" : bNo)"
+
+        func postSwitch() async throws {
+            let (_, http) = try await sendWithSchemeFallback(allowRedirects: true, timeout: 15) { base in
+                guard let url = URL(string: "\(base)/student/teachingResources/freeClassroom/today") else {
+                    throw URPError.invalidURL
+                }
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+                req.setValue("\(base)/student/teachingResources/freeClassroom/index", forHTTPHeaderField: "Referer")
+                req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+                req.httpBody = HTTPHelper.formEncode([
+                    ("position", pos),
+                    ("xqm", campusName.trimmingCharacters(in: .whitespaces))
+                ])
+                return req
+            }
+            if (http.url?.absoluteString.lowercased() ?? "").contains("/login") {
+                throw URPError.needLogin
+            }
+        }
+
+        func getData() async throws -> [String: Any] {
+            let path = "/student/teachingResources/freeClassroom/today/\(sec)?dayplus=\(dayplus)"
+            let (data, http) = try await sendWithSchemeFallback(allowRedirects: true, timeout: 15) { base in
+                guard let url = URL(string: "\(base)\(path)") else { throw URPError.invalidURL }
+                var req = URLRequest(url: url)
+                req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+                req.setValue("\(base)/student/teachingResources/freeClassroom/index", forHTTPHeaderField: "Referer")
+                req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+                return req
+            }
+            let finalURL = http.url?.absoluteString.lowercased() ?? ""
+            let text = String(data: data, encoding: .utf8) ?? ""
+            if finalURL.contains("/login") || finalURL.contains("gotologin")
+                || text.contains("j_spring_security_check") || text.contains("j_captcha") {
+                throw URPError.needLogin
+            }
+            guard http.statusCode == 200,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  obj["spareroomObjList"] != nil else {
+                throw URPError.parse("空闲教室数据格式异常（HTTP \(http.statusCode)）")
+            }
+            return obj
+        }
+
+        if needSwitch || !bNo.isEmpty {
+            try await postSwitch()
+        }
+        var obj = try await getData()
+
+        // 每次 GET 校验 curxqm 是否与目标校区一致，防止被其它页面改掉会话校区
+        let curName = (obj["curxqm"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !campusName.isEmpty && !curName.isEmpty && !Self.campusNameMatches(curName, campusName) {
+            try await postSwitch()
+            obj = try await getData()
+        }
+
+        let arr = (obj["spareroomObjList"] as? [[String: Any]]) ?? []
+        var buildings: [FreeBuilding] = []
+        for b in arr {
+            let rArr = (b["claroom"] as? [[String: Any]]) ?? []
+            let rooms = rArr.compactMap { r -> FreeRoom? in
+                let name = Self.str(r["classroom"]) ?? ""
+                guard !name.isEmpty else { return nil }
+                return FreeRoom(
+                    classroom: name,
+                    seats: Self.str(r["classNumberOfSeats"]) ?? "",
+                    floor: Self.str(r["szlc"]) ?? ""
+                )
+            }
+            let sortedRooms = Self.sortFreeRooms(rooms)
+            if !sortedRooms.isEmpty {
+                let no = Self.str(b["acmcBuilding"]) ?? ""
+                let bname = Self.str(b["acmcBuildingName"]) ?? (no.isEmpty ? "教学楼" : "楼栋 \(no)")
+                buildings.append(FreeBuilding(no: no, name: bname, rooms: sortedRooms))
+            }
+        }
+        let resolvedCampus = (obj["curxqm"] as? String)?.trimmingCharacters(in: .whitespaces)
+        return FreeClassroomResult(
+            campusName: (resolvedCampus?.isEmpty == false ? resolvedCampus! : campusName),
+            buildings: buildings,
+            fetchedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+    }
+
+    static func sortFreeRooms(_ rooms: [FreeRoom]) -> [FreeRoom] {
+        rooms.sorted { a, b in
+            if a.zonePrefix != b.zonePrefix { return a.zonePrefix < b.zonePrefix }
+            if a.floorNumber != b.floorNumber { return a.floorNumber < b.floorNumber }
+            return a.classroom.localizedStandardCompare(b.classroom) == .orderedAscending
+        }
+    }
+
+    private static func campusNameMatches(_ serverName: String, _ targetName: String) -> Bool {
+        let s = serverName.replacingOccurrences(of: "校区", with: "").replacingOccurrences(of: "院", with: "")
+        let t = targetName.replacingOccurrences(of: "校区", with: "").replacingOccurrences(of: "院", with: "")
+        if s.isEmpty || t.isEmpty { return true }
+        return s.contains(t) || t.contains(s)
+    }
+
     // MARK: - Parsers
 
     static func parseWeekBitmap(_ bitmap: String) -> [Int] {

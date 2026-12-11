@@ -137,6 +137,7 @@ struct BottomBarConfig: Codable, Hashable {
 
 enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     case timetable = "timetable"
+    case freeClassroom = "free_classroom"
     case grades = "grades"
     case exams = "exams"
     case homework = "homework"
@@ -160,6 +161,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .timetable: return "课程表"
+        case .freeClassroom: return "空闲教室"
         case .grades: return "成绩"
         case .exams: return "考试"
         case .homework: return "作业"
@@ -183,6 +185,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .timetable: return "calendar"
+        case .freeClassroom: return "building.2.fill"
         case .grades: return "chart.bar.fill"
         case .exams: return "doc.text.fill"
         case .homework: return "pencil.and.list.clipboard"
@@ -201,7 +204,7 @@ enum QuickAppID: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    static let defaults: [String] = ["timetable", "grades", "power", "ujing", "seat", "homework"]
+    static let defaults: [String] = ["free_classroom", "timetable", "grades", "power", "ujing", "seat", "homework"]
 }
 
 struct BackupManifest: Codable {
@@ -237,4 +240,50 @@ struct OCRHealthStats: Hashable {
     var autoAccuracy: Double
     var manualAccuracy: Double
     var message: String
+}
+
+// MARK: - Free Classroom (URP 空闲教室)
+
+struct FreeCampus: Identifiable, Hashable {
+    let no: String
+    let name: String
+    var id: String { no }
+
+    static let tguAll: [FreeCampus] = [
+        FreeCampus(no: "02", name: "东区"),
+        FreeCampus(no: "01", name: "西区"),
+        FreeCampus(no: "03", name: "北区"),
+        FreeCampus(no: "04", name: "师范大学校区")
+    ]
+}
+
+struct FreeRoom: Codable, Hashable, Identifiable {
+    var classroom: String
+    var seats: String
+    var floor: String
+
+    var id: String { "\(classroom)|\(floor)|\(seats)" }
+
+    var zonePrefix: String {
+        let letters = classroom.prefix(while: { $0.isASCII && $0.isLetter }).uppercased()
+        return letters.isEmpty ? "~" : letters
+    }
+
+    var floorNumber: Int {
+        Int(floor.trimmingCharacters(in: .whitespaces)) ?? 0
+    }
+}
+
+struct FreeBuilding: Codable, Hashable, Identifiable {
+    var no: String
+    var name: String
+    var rooms: [FreeRoom] = []
+
+    var id: String { "\(no)|\(name)" }
+}
+
+struct FreeClassroomResult: Codable, Hashable {
+    var campusName: String
+    var buildings: [FreeBuilding]
+    var fetchedAt: Int64
 }

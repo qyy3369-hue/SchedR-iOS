@@ -143,6 +143,70 @@ final class UJingBLEManager: NSObject, ObservableObject {
         log("吹风机启动完成！")
     }
 
+    /// 蓝牙同步机柜真实状态到服务端（清除纯 BLE 吹风机「假使用中 / 状态残留」）。
+    func syncDryerStatus(token: String, macAddress: String, deviceIndices: [Int] = [1, 2]) async throws {
+        isRunning = true
+        logs = []
+        frameCounter = 0
+        receivedGroups = [:]
+        notifyCount = 0
+        targetMac = macAddress.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "").uppercased()
+        defer {
+            cleanup()
+            isRunning = false
+        }
+
+        log("初始化蓝牙，准备同步机柜状态...")
+        try await ensurePoweredOn()
+
+        log("扫描附近吹风机（MAC: \(targetMac)）...")
+        let found = try await scanForMac(targetMac, timeout: 10)
+        self.peripheral = found
+        found.delegate = self
+
+        log("连接机柜并发现服务...")
+        try await connect(found)
+        try await discoverCharacteristics(found)
+        try await enableNotifications()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        log("蓝牙握手中...")
+        var handshaked = false
+        for attempt in 1...3 {
+            do {
+                try writeHex(Self.readRandomHex, to: chAppData)
+                let reply = try await waitReply(timeout: 3.0)
+                try await reportThenAck(token: token, mac: targetMac, reply: reply)
+                handshaked = true
+                break
+            } catch {
+                log("握手第 \(attempt) 次超时，重试...")
+            }
+        }
+        guard handshaked else {
+            throw NSError(domain: "BLE", code: 2, userInfo: [NSLocalizedDescriptionKey: "蓝牙握手失败，请靠近机柜后重试"])
+        }
+
+        let uniqueIndices = Array(NSOrderedSet(array: deviceIndices)) as? [Int] ?? [1, 2]
+        for idx in uniqueIndices {
+            log("同步柜位 #\(idx) 订单与设备状态...")
+            if let orderCmds = try? await UJingClient.shared.fetchBLECommands(token: token, type: "queryOrderStatus", mac: targetMac, deviceIndex: idx),
+               !orderCmds.isEmpty,
+               let rep = try? await sendPacketBatch(orderCmds, timeout: 5.5) {
+                try? await reportThenAck(token: token, mac: targetMac, reply: rep)
+            }
+            if let devCmds = try? await UJingClient.shared.fetchBLECommands(token: token, type: "queryDeviceStatus", mac: targetMac, deviceIndex: idx),
+               !devCmds.isEmpty,
+               let rep = try? await sendPacketBatch(devCmds, timeout: 5.5) {
+                try? await reportThenAck(token: token, mac: targetMac, reply: rep)
+            }
+        }
+
+        log("等待服务端刷新机柜空闲状态...")
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        log("机柜状态同步完成")
+    }
+
     // MARK: - Protocol Framing & ACK (exact port of UJingBleClient)
 
     private func sendPacketBatch(_ packets: [BLECommandPacket], timeout: TimeInterval) async throws -> (frameNum: UInt8, total: Int, packets: [BLECommandPacket]) {

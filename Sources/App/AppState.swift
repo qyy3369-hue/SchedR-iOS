@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 enum AppRoute: Identifiable, Hashable {
+    case freeClassroom
     case power
     case seat
     case friends(focusId: String?)
@@ -10,6 +11,7 @@ enum AppRoute: Identifiable, Hashable {
 
     var id: String {
         switch self {
+        case .freeClassroom: return "free_classroom"
         case .power: return "power"
         case .seat: return "seat"
         case .friends(let f): return "friends-\(f ?? "")"
@@ -82,6 +84,7 @@ final class AppState: ObservableObject {
     @Published var selectedWeek: Int = 1
     @Published private(set) var activeURPSync: URPSyncTarget?
     @Published private(set) var urpVerification: URPVerificationRequest?
+    @Published private(set) var urpVerificationVersion: Int = 0
 
     var isSyncingURP: Bool { activeURPSync == .schedule }
     @Published var toastMessage: String? = nil
@@ -430,6 +433,15 @@ final class AppState: ObservableObject {
         syncURPBaseURLIfNeeded(from: client)
     }
 
+    func promptURPVerification() {
+        guard !settings.account.isEmpty else {
+            showToast("请先登录天工大教务系统")
+            return
+        }
+        guard urpVerification == nil else { return }
+        urpVerification = URPVerificationRequest(account: settings.account, client: urpClient)
+    }
+
     func finishURPVerification(_ request: URPVerificationRequest, enteredPassword: String?) throws {
         try requireCurrentURPSession(account: request.account, client: request.client)
         guard urpVerification?.id == request.id else { throw CancellationError() }
@@ -438,6 +450,7 @@ final class AppState: ObservableObject {
         }
         syncURPBaseURLIfNeeded(from: request.client)
         urpVerification = nil
+        urpVerificationVersion += 1
         Task { await drainURPSyncs() }
     }
 
@@ -489,6 +502,7 @@ final class AppState: ObservableObject {
         case .cet: studySubTab = 2; selectedTab = .study
         case .kaoyan: studySubTab = 3; selectedTab = .study
         case .ujing: selectedTab = .ujing
+        case .freeClassroom: navigate(.freeClassroom)
         case .power: navigate(.power)
         case .seat: navigate(.seat)
         case .friends: navigate(.friends(focusId: nil))

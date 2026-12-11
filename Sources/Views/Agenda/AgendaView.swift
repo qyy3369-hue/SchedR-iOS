@@ -286,6 +286,8 @@ struct AgendaView: View {
     private func campusTool(_ item: QuickAppID) -> some View {
         let content: (title: String, detail: String?, icon: String)
         switch item {
+        case .freeClassroom:
+            content = ("空闲教室", "教务实时空位", "building.2")
         case .power:
             content = ("宿舍电费", app.powerState.battery.isEmpty ? "照明与空调" : "\(app.powerState.battery) 度", "bolt")
         case .seat:

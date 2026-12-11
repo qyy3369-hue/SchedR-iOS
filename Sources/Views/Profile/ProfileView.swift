@@ -9,8 +9,8 @@ struct ProfileView: View {
     @State private var showLogoutConfirm = false
     @State private var checkingUpdate = false
 
-    private static let sideStoreSourceURL = "https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
-    private static let sideStoreDeepLink = "sidestore://source?url=https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
+    private static let sideStoreSourceURL = "https://ghfast.top/https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
+    private static let sideStoreDeepLink = "sidestore://source?url=https://ghfast.top/https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
 
     private var displayName: String {
         if !app.settings.nickname.isEmpty { return app.settings.nickname }
@@ -61,6 +61,10 @@ struct ProfileView: View {
                     .cdsCard(style: app.settings.styleMode, padding: 16)
 
                     profileSection("校园工具") {
+                        NavigationLink(value: AppRoute.freeClassroom) {
+                            linkRow(title: "空闲教室查询（实时空位）", systemImage: "building.2.fill", accent: AppRoute.freeClassroom.iconAccent)
+                        }
+
                         NavigationLink(value: AppRoute.power) {
                             linkRow(title: "宿舍电费（照明 / 空调）", systemImage: "bolt.fill", accent: AppRoute.power.iconAccent)
                         }

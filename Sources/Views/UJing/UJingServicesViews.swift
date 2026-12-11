@@ -350,11 +350,57 @@ struct UJingDryerTabView: View {
     @State private var models: [DryerModelOption] = []
     @State private var selectedModel: DryerModelOption? = nil
     @State private var pendingOrderId: String = ""
+    @State private var runningOrders: [DryerRunningOrder] = []
+    @State private var busyHint: String = ""
     @State private var isLoading = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if !runningOrders.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("进行中 / 待支付吹风订单").font(.subheadline.weight(.semibold))
+                        ForEach(runningOrders) { ro in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    PillBadge(text: ro.statusRemark, color: ro.isPaid ? CDSColors.success : CDSColors.warning)
+                                    Text("\(ro.storeName) · 柜位 #\(ro.deviceIndex)").font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    if ro.priceYuan > 0 {
+                                        Text(String(format: "¥%.2f", ro.priceYuan)).font(.subheadline.bold().monospacedDigit())
+                                    }
+                                }
+                                if !ro.workModel.isEmpty {
+                                    Text("档位：\(ro.workModel) · 单号 \(ro.orderId)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                HStack(spacing: 8) {
+                                    if !ro.isPaid {
+                                        Button("支付宝继续支付") {
+                                            Task { await payExistingOrder(ro, useTicket: false) }
+                                        }
+                                        .buttonStyle(.borderedProminent).tint(CDSColors.brand).font(.caption)
+                                    }
+                                    if let hub = hubInfo {
+                                        Button("直接蓝牙启动") {
+                                            Task { await runBLELaunch(hub: hub, deviceIndex: ro.deviceIndex, orderId: ro.orderId) }
+                                        }
+                                        .buttonStyle(.borderedProminent).tint(CDSColors.success).font(.caption)
+                                        .disabled(ble.isRunning)
+                                    }
+                                    Spacer()
+                                    Button("取消订单", role: .destructive) {
+                                        Task { await cancelRunningOrder(ro) }
+                                    }
+                                    .font(.caption)
+                                }
+                            }
+                            .padding(10)
+                            .background(CDSColors.canvas(scheme), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                    .cdsCard(style: app.settings.styleMode)
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -370,7 +416,27 @@ struct UJingDryerTabView: View {
                         .tint(CDSColors.brand)
                     }
 
-                    if !app.ujingData.dryerHubId.isEmpty && hubInfo == nil {
+                    if let hub = hubInfo {
+                        HStack(spacing: 8) {
+                            Button {
+                                Task { await loadHub(hub.hubId) }
+                            } label: {
+                                Label("刷新状态", systemImage: "arrow.clockwise").font(.caption)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isLoading || ble.isRunning)
+
+                            Button {
+                                Task { await syncCabinetViaBLE(hub: hub) }
+                            } label: {
+                                Label(ble.isRunning ? "蓝牙同步中..." : "蓝牙同步机柜真实状态", systemImage: "dot.radiowaves.left.and.right")
+                                    .font(.caption.weight(.medium))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(CDSColors.brandAccent)
+                            .disabled(isLoading || ble.isRunning)
+                        }
+                    } else if !app.ujingData.dryerHubId.isEmpty {
                         Button("加载上次绑定的吹风机") {
                             Task { await loadHub(app.ujingData.dryerHubId) }
                         }
@@ -387,11 +453,22 @@ struct UJingDryerTabView: View {
                                 let sel = selectedSub?.subDeviceId == sub.subDeviceId
                                 Button {
                                     selectedSub = sub
+                                    busyHint = ""
                                     Task { await loadModels(sub) }
                                 } label: {
                                     VStack(spacing: 4) {
                                         Text(sub.label).font(.subheadline.weight(.semibold))
-                                        PillBadge(text: sub.status == 1 ? "空闲" : "使用中", color: sub.status == 1 ? CDSColors.success : CDSColors.warning)
+                                        PillBadge(
+                                            text: sub.statusLabel,
+                                            color: sub.isIdle ? CDSColors.success : (sub.isStuckBusy ? CDSColors.brandAccent : (sub.isBusy ? CDSColors.warning : .secondary))
+                                        )
+                                        if !sub.reason.isEmpty {
+                                            Text(sub.reason)
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.center)
+                                        }
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(10)
@@ -400,6 +477,28 @@ struct UJingDryerTabView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                        }
+
+                        if let sub = selectedSub, sub.isStuckBusy || !busyHint.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(busyHint.isEmpty
+                                     ? "该吹风机服务端存在「状态残留」（无关联订单却显示占用）。因吹风机不联网，请站在机柜旁点击下方按钮用蓝牙把机柜真实空闲状态同步给服务端后再下单。"
+                                     : busyHint)
+                                    .font(.caption)
+                                    .foregroundStyle(CDSColors.warning)
+                                Button {
+                                    Task { await syncCabinetViaBLE(hub: hub) }
+                                } label: {
+                                    Label("一键蓝牙同步状态解除假占用", systemImage: "arrow.triangle.2.circlepath")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(CDSColors.warning)
+                                .disabled(ble.isRunning || isLoading)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(CDSColors.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                         }
 
                         if !models.isEmpty {
@@ -425,9 +524,9 @@ struct UJingDryerTabView: View {
                         if let sub = selectedSub, let mod = selectedModel {
                             HStack(spacing: 10) {
                                 Button {
-                                    Task { await orderAndPay(hub: hub, sub: sub, model: mod, useTicket: true) }
+                                    Task { await orderAndPay(hub: hub, sub: sub, model: mod, useTicket: false) }
                                 } label: {
-                                    Text("小票余额下单并蓝牙启动")
+                                    Text("支付宝下单并启动")
                                         .font(.caption.weight(.semibold))
                                         .frame(maxWidth: .infinity).padding(.vertical, 10)
                                 }
@@ -436,9 +535,9 @@ struct UJingDryerTabView: View {
                                 .disabled(isLoading || ble.isRunning)
 
                                 Button {
-                                    Task { await orderAndPay(hub: hub, sub: sub, model: mod, useTicket: false) }
+                                    Task { await orderAndPay(hub: hub, sub: sub, model: mod, useTicket: true) }
                                 } label: {
-                                    Text("支付宝下单")
+                                    Text("小票余额下单")
                                         .font(.caption.weight(.semibold))
                                         .padding(.vertical, 10)
                                 }
@@ -448,7 +547,7 @@ struct UJingDryerTabView: View {
 
                             if !pendingOrderId.isEmpty {
                                 Button {
-                                    Task { await runBLELaunch(hub: hub, sub: sub, orderId: pendingOrderId) }
+                                    Task { await runBLELaunch(hub: hub, deviceIndex: sub.index, orderId: pendingOrderId) }
                                 } label: {
                                     Label(ble.isRunning ? "蓝牙直连启动中..." : "已支付？立即蓝牙直连启动", systemImage: "dot.radiowaves.left.and.right")
                                         .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -478,11 +577,21 @@ struct UJingDryerTabView: View {
             }
             .padding(16)
         }
+        .task {
+            await refreshRunningOrders()
+            if hubInfo == nil && !app.ujingData.dryerHubId.isEmpty {
+                await loadHub(app.ujingData.dryerHubId)
+            }
+        }
         .sheet(isPresented: $showScanner) {
             QRScannerSheet(title: "扫描 U净 吹风机二维码") { code in
                 Task { await handleDryerQR(code) }
             }
         }
+    }
+
+    private func refreshRunningOrders() async {
+        runningOrders = await UJingClient.shared.fetchDryerRunningOrders(token: app.ujingData.account.token)
     }
 
     private func handleDryerQR(_ fullQR: String) async {
@@ -501,14 +610,18 @@ struct UJingDryerTabView: View {
     private func loadHub(_ hubId: String) async {
         isLoading = true
         defer { isLoading = false }
+        await refreshRunningOrders()
         do {
             let info = try await UJingClient.shared.fetchDryerHubInfo(token: app.ujingData.account.token, hubId: hubId)
             hubInfo = info
             app.ujingData.dryerMac = info.macAddress
             app.saveUJing()
-            if let first = info.subDevices.first {
-                selectedSub = first
-                await loadModels(first)
+            let preferred = info.subDevices.first(where: { $0.subDeviceId == selectedSub?.subDeviceId })
+                ?? info.subDevices.first(where: \.isIdle)
+                ?? info.subDevices.first
+            if let pick = preferred {
+                selectedSub = pick
+                await loadModels(pick)
             }
         } catch {
             app.showToast(error.localizedDescription)
@@ -520,17 +633,40 @@ struct UJingDryerTabView: View {
         selectedModel = models.first
     }
 
+    private func syncCabinetViaBLE(hub: DryerHubInfo) async {
+        do {
+            let indices = hub.subDevices.map(\.index)
+            try await ble.syncDryerStatus(
+                token: app.ujingData.account.token,
+                macAddress: hub.macAddress,
+                deviceIndices: indices.isEmpty ? [1, 2] : indices
+            )
+            busyHint = ""
+            await loadHub(hub.hubId)
+            app.showToast("已通过蓝牙刷新机柜真实状态")
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+    }
+
     private func orderAndPay(hub: DryerHubInfo, sub: DryerSubDevice, model: DryerModelOption, useTicket: Bool) async {
         isLoading = true
         defer { isLoading = false }
+        busyHint = ""
         let tok = app.ujingData.account.token
         do {
-            let oid = try await UJingClient.shared.createDryerOrder(token: tok, hubId: hub.hubId, subId: sub.subDeviceId, priceTagId: model.id)
+            let oid = try await UJingClient.shared.createDryerOrder(
+                token: tok,
+                hubId: hub.hubId,
+                subId: sub.subDeviceId,
+                priceTagId: model.id,
+                hubDeviceModelId: model.workModelId
+            )
             pendingOrderId = oid
             let payRes = await UJingClient.shared.payOrder(token: tok, orderId: oid, useTicketBalance: useTicket, channelCode: "FA")
             switch payRes {
             case .paidImmediately, .needsPoll:
-                await runBLELaunch(hub: hub, sub: sub, orderId: oid)
+                await runBLELaunch(hub: hub, deviceIndex: sub.index, orderId: oid)
             case .openAlipayURL(let urlStr):
                 UJingAlipayBridge.openAlipayURL(urlStr) { _ in }
                 app.showToast("请完成支付宝支付后点击「立即蓝牙直连启动」")
@@ -538,19 +674,60 @@ struct UJingDryerTabView: View {
                 UJingAlipayBridge.openAlipayOrderInfo(info) { _ in }
                 app.showToast("请完成支付宝支付后点击「立即蓝牙直连启动」")
             case .insufficientBalance(let m):
-                app.showToast("余额不足：\(m)")
+                app.showToast("小票余额不可用或不足：\(m)，已保留订单请改用支付宝或取消")
+                await refreshRunningOrders()
             case .failed(let m):
-                app.showToast(m)
+                app.showToast("支付未发起：\(m)（若已建单可在上方继续支付或取消）")
+                await refreshRunningOrders()
             }
+        } catch let UJingError.api(code, msg) {
+            if code == 1213 || msg.contains("使用") || msg.contains("运行") {
+                busyHint = "服务端返回「\(msg)」。若现场机柜实际空闲，请点下方「一键蓝牙同步状态」上报真实空闲状态，或检查上方是否有自己未支付的吹风订单。"
+                await loadHub(hub.hubId)
+            }
+            app.showToast(msg)
         } catch {
             app.showToast(error.localizedDescription)
         }
     }
 
-    private func runBLELaunch(hub: DryerHubInfo, sub: DryerSubDevice, orderId: String) async {
+    private func payExistingOrder(_ order: DryerRunningOrder, useTicket: Bool) async {
+        let payRes = await UJingClient.shared.payOrder(token: app.ujingData.account.token, orderId: order.orderId, useTicketBalance: useTicket, channelCode: "FA")
+        switch payRes {
+        case .paidImmediately, .needsPoll:
+            if let hub = hubInfo {
+                await runBLELaunch(hub: hub, deviceIndex: order.deviceIndex, orderId: order.orderId)
+            }
+        case .openAlipayURL(let urlStr):
+            UJingAlipayBridge.openAlipayURL(urlStr) { _ in }
+            app.showToast("请完成支付宝支付后点击「直接蓝牙启动」")
+        case .alipayOrderInfo(let info):
+            UJingAlipayBridge.openAlipayOrderInfo(info) { _ in }
+            app.showToast("请完成支付宝支付后点击「直接蓝牙启动」")
+        case .insufficientBalance(let m):
+            app.showToast("余额不足：\(m)")
+        case .failed(let m):
+            app.showToast(m)
+        }
+    }
+
+    private func cancelRunningOrder(_ order: DryerRunningOrder) async {
         do {
-            try await ble.launchDryer(token: app.ujingData.account.token, macAddress: hub.macAddress, deviceIndex: sub.index, orderId: orderId)
+            try await UJingClient.shared.cancelDryerOrder(token: app.ujingData.account.token, orderId: order.orderId)
+            if pendingOrderId == order.orderId { pendingOrderId = "" }
+            app.showToast("已取消吹风订单")
+            if let hub = hubInfo { await loadHub(hub.hubId) }
+            else { await refreshRunningOrders() }
+        } catch {
+            app.showToast(error.localizedDescription)
+        }
+    }
+
+    private func runBLELaunch(hub: DryerHubInfo, deviceIndex: Int, orderId: String) async {
+        do {
+            try await ble.launchDryer(token: app.ujingData.account.token, macAddress: hub.macAddress, deviceIndex: deviceIndex, orderId: orderId)
             app.showToast("吹风机蓝牙启动成功！")
+            await loadHub(hub.hubId)
         } catch {
             app.showToast(error.localizedDescription)
         }
