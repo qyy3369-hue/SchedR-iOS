@@ -178,8 +178,8 @@ final class PermissiveSessionDelegate: NSObject, URLSessionTaskDelegate, URLSess
         }
         if allowRedirects {
             var next = request
-            if let nextURL = next.url, let header = cookieJar?.cookieHeader(for: nextURL) {
-                next.setValue(header, forHTTPHeaderField: "Cookie")
+            if let nextURL = next.url, let jar = cookieJar {
+                next.setValue(jar.cookieHeader(for: nextURL), forHTTPHeaderField: "Cookie")
             }
             completionHandler(next)
         } else {

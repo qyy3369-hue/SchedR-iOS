@@ -48,7 +48,7 @@ struct CachedSchedule: Codable, Hashable {
     var fetchedAt: Int64
     var student: StudentInfo = StudentInfo()
     var courses: [CourseBlock] = []
-    var baseUrl: String = "http://jwxs.tiangong.edu.cn"
+    var baseUrl: String = URPClient.defaultBaseURL
     var usesCalendar: Bool? = nil
 }
 

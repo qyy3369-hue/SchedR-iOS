@@ -100,6 +100,7 @@ struct URPVerificationSheet: View {
         do {
             let fetched = try await request.client.fetchCaptcha()
             try Task.checkCancellation()
+            app.syncURPBaseURLIfNeeded(from: request.client)
             guard let decoded = UIImage(data: fetched.imageData) else {
                 throw URPError.network("教务系统没有返回有效的验证码图片")
             }

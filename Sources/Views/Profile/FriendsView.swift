@@ -258,7 +258,7 @@ struct FriendsView: View {
             let sched = try await client.fetchSchedule(account: urpAccount)
             let rec = FriendRecord(
                 nickname: urpNickname.isEmpty ? urpAccount : urpNickname,
-                baseUrl: app.settings.baseUrl,
+                baseUrl: client.baseURL,
                 account: urpAccount,
                 xnm: sched.xnm,
                 term: sched.term,

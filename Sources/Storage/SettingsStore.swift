@@ -37,7 +37,7 @@ struct AppSettings: Codable, Hashable {
     // TGU URP account
     var account: String = ""
     var rememberPassword: Bool = true
-    var baseUrl: String = "http://jwxs.tiangong.edu.cn"
+    var baseUrl: String = URPClient.defaultBaseURL
     var nickname: String = ""
 
     // Remote OCR

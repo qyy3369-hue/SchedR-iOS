@@ -158,7 +158,7 @@ final class AppState: ObservableObject {
 
     init() {
         var loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
-        let needsBaseUrlMigration = URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "https://jwxs.tiangong.edu.cn"
+        let needsBaseUrlMigration = URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "http://jwxs.tiangong.edu.cn"
         if needsBaseUrlMigration {
             loadedSettings.baseUrl = URPClient.defaultBaseURL
             JSONFileStore.save(loadedSettings, fileName: "settings.json")
@@ -275,7 +275,7 @@ final class AppState: ObservableObject {
         cancelURPVerification()
         pendingURPSyncs.removeAll()
         var loadedSettings = JSONFileStore.load(AppSettings.self, fileName: "settings.json", defaultValue: AppSettings())
-        if URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "https://jwxs.tiangong.edu.cn" {
+        if URPClient.normalizeBaseURL(loadedSettings.baseUrl).lowercased() == "http://jwxs.tiangong.edu.cn" {
             loadedSettings.baseUrl = URPClient.defaultBaseURL
             JSONFileStore.save(loadedSettings, fileName: "settings.json")
         }

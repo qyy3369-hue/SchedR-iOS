@@ -26,9 +26,9 @@ struct URPCaptchaChallenge {
     let effectiveBaseURL: String
 }
 
-/// Complete Swift port of `urp_bridge.py` + `captcha_ocr.py` for TGU (`http://jwxs.tiangong.edu.cn`).
+/// Complete Swift port of `urp_bridge.py` + `captcha_ocr.py` for TGU (`https://jwxs.tiangong.edu.cn`).
 final class URPClient {
-    static let defaultBaseURL = "http://jwxs.tiangong.edu.cn"
+    static let defaultBaseURL = "https://jwxs.tiangong.edu.cn"
     private static let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     var baseURL: String
@@ -48,8 +48,7 @@ final class URPClient {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return defaultBaseURL }
         if !s.hasPrefix("http://") && !s.hasPrefix("https://") {
-            let scheme = s.lowercased().contains("tiangong.edu.cn") ? "http://" : "https://"
-            s = scheme + s
+            s = "https://" + s
         }
         while s.hasSuffix("/") { s.removeLast() }
         return s
@@ -82,6 +81,42 @@ final class URPClient {
         code == 502 || code == 503 || code == 504
     }
 
+    private static func isSchemeRedirectStatus(_ code: Int) -> Bool {
+        code == 301 || code == 302 || code == 307 || code == 308
+    }
+
+    /// Detects a same-host, same-path HTTP <-> HTTPS redirect (e.g. 301 http:// -> https://)
+    /// while ignoring application-level redirects such as 302 -> /gotoLogin or /login?errorCode=...
+    static func schemeRedirectBase(from response: HTTPURLResponse, requestURL: URL?) -> String? {
+        guard isSchemeRedirectStatus(response.statusCode),
+              let reqURL = requestURL,
+              let rawLocation = response.value(forHTTPHeaderField: "Location")?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawLocation.isEmpty,
+              let targetURL = URL(string: rawLocation, relativeTo: reqURL)?.absoluteURL,
+              let reqScheme = reqURL.scheme?.lowercased(),
+              let targetScheme = targetURL.scheme?.lowercased(),
+              reqScheme != targetScheme,
+              (reqScheme == "http" && targetScheme == "https") || (reqScheme == "https" && targetScheme == "http"),
+              let reqHost = reqURL.host?.lowercased(),
+              let targetHost = targetURL.host?.lowercased(),
+              reqHost == targetHost else {
+            return nil
+        }
+
+        let reqPath = reqURL.path.isEmpty ? "/" : reqURL.path
+        let targetPath = targetURL.path.isEmpty ? "/" : targetURL.path
+        guard reqPath == targetPath, reqURL.query == targetURL.query else {
+            return nil
+        }
+
+        let targetPort = targetURL.port
+        let isDefaultPort = (targetScheme == "http" && targetPort == 80) || (targetScheme == "https" && targetPort == 443)
+        if let port = targetPort, !isDefaultPort {
+            return "\(targetScheme)://\(targetHost):\(port)"
+        }
+        return "\(targetScheme)://\(targetHost)"
+    }
+
     private static func propagateCancellation(_ error: Error) throws {
         try Task.checkCancellation()
         if error is CancellationError || (error as? URLError)?.code == .cancelled {
@@ -89,9 +124,9 @@ final class URPClient {
         }
     }
 
-    /// Sends a request against `self.baseURL`. On HTTP 502/503/504 or transport/TLS error,
-    /// flips `https://` <-> `http://`, updates `self.baseURL` if the alternate scheme works,
-    /// and retries once.
+    /// Sends a request against `self.baseURL`. On HTTP 502/503/504, same-path HTTP<->HTTPS redirect
+    /// (301/302/307/308), or transport/TLS error, flips `https://` <-> `http://`, updates
+    /// `self.baseURL` if the alternate scheme works, and retries once.
     private func sendWithSchemeFallback(
         allowRedirects: Bool,
         timeout: TimeInterval,
@@ -103,21 +138,35 @@ final class URPClient {
         let primaryReq = try buildRequest(primaryBase)
         var primaryError: Error?
         var primaryResult: (Data, HTTPURLResponse)?
+        var preferredFallbackBase: String?
 
         do {
             let (data, http) = try await HTTPHelper.send(primaryReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
             try Task.checkCancellation()
-            if !Self.isFallbackHTTPStatus(http.statusCode) {
+            if let redirectBase = Self.schemeRedirectBase(from: http, requestURL: primaryReq.url) {
+                preferredFallbackBase = redirectBase
+                primaryResult = (data, http)
+            } else if !Self.isFallbackHTTPStatus(http.statusCode) {
+                if allowRedirects,
+                   primaryBase.hasPrefix("http://"),
+                   let finalURL = http.url,
+                   finalURL.scheme?.lowercased() == "https",
+                   let reqHost = primaryReq.url?.host?.lowercased(),
+                   finalURL.host?.lowercased() == reqHost {
+                    let portPart = (finalURL.port != nil && finalURL.port != 443) ? ":\(finalURL.port!)" : ""
+                    self.baseURL = "https://\(reqHost)\(portPart)"
+                }
                 return (data, http)
+            } else {
+                primaryResult = (data, http)
             }
-            primaryResult = (data, http)
         } catch {
             try Self.propagateCancellation(error)
             if error is URPError { throw error }
             primaryError = error
         }
 
-        guard let fallbackBase = Self.toggledSchemeURL(primaryBase) else {
+        guard let fallbackBase = preferredFallbackBase ?? Self.toggledSchemeURL(primaryBase) else {
             if let res = primaryResult { return res }
             throw primaryError ?? URPError.invalidURL
         }
@@ -130,7 +179,8 @@ final class URPClient {
         do {
             let (data, http) = try await HTTPHelper.send(fallbackReq, jar: jar, allowRedirects: allowRedirects, timeout: timeout)
             try Task.checkCancellation()
-            if !Self.isFallbackHTTPStatus(http.statusCode) {
+            if !Self.isFallbackHTTPStatus(http.statusCode),
+               Self.schemeRedirectBase(from: http, requestURL: fallbackReq.url) == nil {
                 self.baseURL = fallbackBase
                 return (data, http)
             }
@@ -190,19 +240,10 @@ final class URPClient {
 
     func login(account: String, password: String, captcha: String, tokenValue: String) async throws {
         try Task.checkCancellation()
-        guard let url = URL(string: "\(baseURL)/j_spring_security_check") else {
-            throw URPError.invalidURL
-        }
         // Submitting consumes the active captcha on URP
         lastCaptchaChallenge = nil
         let hashed = CryptoHelper.urpPasswordHash(password)
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
-        req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-        req.setValue("\(baseURL)/login", forHTTPHeaderField: "Referer")
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.httpBody = HTTPHelper.formEncode([
+        let formBody = HTTPHelper.formEncode([
             ("j_username", account.trimmingCharacters(in: .whitespacesAndNewlines)),
             ("j_password", hashed),
             ("j_captcha", captcha.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -210,7 +251,23 @@ final class URPClient {
             ("tokenValue", tokenValue)
         ])
 
-        let (data, http) = try await HTTPHelper.send(req, jar: jar, allowRedirects: false, timeout: 15)
+        let (data, http) = try await sendWithSchemeFallback(
+            allowRedirects: false,
+            timeout: 15,
+            clearJarOnRetry: false
+        ) { base in
+            guard let url = URL(string: "\(base)/j_spring_security_check") else {
+                throw URPError.invalidURL
+            }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            req.setValue("\(base)/login", forHTTPHeaderField: "Referer")
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            req.httpBody = formBody
+            return req
+        }
         let location = (http.value(forHTTPHeaderField: "Location") ?? "").lowercased()
         let body = String(data: data, encoding: .utf8) ?? ""
 
@@ -223,7 +280,8 @@ final class URPClient {
         if location.contains("gotologin") {
             throw URPError.needLogin
         }
-        if [301, 302, 303].contains(http.statusCode), !location.isEmpty {
+        if [301, 302, 303].contains(http.statusCode), !location.isEmpty,
+           !location.contains("j_spring_security_check") {
             return
         }
         if http.statusCode == 200 && !body.contains("j_spring_security_check") {
