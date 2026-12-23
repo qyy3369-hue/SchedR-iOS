@@ -9,8 +9,8 @@ struct ProfileView: View {
     @State private var showLogoutConfirm = false
     @State private var checkingUpdate = false
 
-    private static let sideStoreSourceURL = "https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/source.json"
-    private static let sideStoreDeepLink = "sidestore://source?url=https://cdn.jsdelivr.net/gh/qyy3369-hue/SchedR-iOS@main/source.json"
+    private static let sideStoreSourceURL = "https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
+    private static let sideStoreDeepLink = "sidestore://source?url=https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/qyy3369-hue/SchedR-iOS/main/source.json"
 
     private var displayName: String {
         if !app.settings.nickname.isEmpty { return app.settings.nickname }

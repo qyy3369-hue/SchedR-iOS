@@ -616,7 +616,7 @@ final class URPClient {
         throw lastError
     }
 
-    // MARK: - Fetch Exams (HTML Table with rowspan/colspan expansion)
+    // MARK: - Fetch Exams (URP #timeline-1 widget-box cards + HTML Table + /examPlan/detail JSON)
 
     func fetchExams() async throws -> [ExamItem] {
         let primaryPath = "/student/examinationManagement/examPlan/index"
@@ -638,7 +638,60 @@ final class URPClient {
         if finalURL.contains("/login") || finalURL.contains("gotologin") || html.contains("j_spring_security_check") {
             throw URPError.needLogin
         }
-        return Self.parseExamHTML(html)
+
+        // 1. Direct HTML parsing: #timeline-1 / .widget-box cards (new-URP standard) or <table>
+        let directItems = Self.parseExamHTML(html)
+        if !directItems.isEmpty {
+            return directItems
+        }
+
+        // 2. Dynamic AJAX callback embedded in page JS (if any)
+        if let cbPath = Self.firstMatch(in: html, pattern: #"var\s+url\s*=\s*["']([^"']*?(?:callback|queryExam|examPlan/detail)[^"']*)["']"#)
+            ?? Self.firstMatch(in: html, pattern: #"["'](/student/examinationManagement/[^"']*?(?:callback|queryExamPlanData)[^"']*)["']"#),
+           !cbPath.isEmpty {
+            if let (cbData, cbHttp) = try? await sendWithSchemeFallback(allowRedirects: false, timeout: 20, buildRequest: { base in
+                let cbURLStr = (cbPath.hasPrefix("http://") || cbPath.hasPrefix("https://"))
+                    ? cbPath
+                    : "\(base)\(cbPath.hasPrefix("/") ? "" : "/")\(cbPath)"
+                guard let cbURL = URL(string: cbURLStr) else { throw URPError.invalidURL }
+                var req = URLRequest(url: cbURL)
+                req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+                req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+                req.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
+                req.setValue("\(base)\(primaryPath)", forHTTPHeaderField: "Referer")
+                return req
+            }), cbHttp.statusCode == 200 {
+                let cbItems = Self.parseExamJSON(cbData)
+                if !cbItems.isEmpty { return cbItems }
+                if let cbHTML = String(data: cbData, encoding: .utf8) {
+                    let parsed = Self.parseExamHTML(cbHTML)
+                    if !parsed.isEmpty { return parsed }
+                }
+            }
+        }
+
+        // 3. Fallback: FullCalendar JSON endpoint /student/examinationManagement/examPlan/detail
+        let now = Date()
+        let cal = Calendar(identifier: .gregorian)
+        let startDate = cal.date(byAdding: .day, value: -30, to: now) ?? now
+        let endDate = cal.date(byAdding: .day, value: 180, to: now) ?? now
+        let fmt = DateFormatters.isoDay
+        let ts = Int64(now.timeIntervalSince1970 * 1000)
+        let detailPath = "/student/examinationManagement/examPlan/detail?start=\(fmt.string(from: startDate))&end=\(fmt.string(from: endDate))&_=\(ts)"
+        if let (detailData, detailHttp) = try? await sendWithSchemeFallback(allowRedirects: false, timeout: 20, buildRequest: { base in
+            guard let url = URL(string: "\(base)\(detailPath)") else { throw URPError.invalidURL }
+            var req = URLRequest(url: url)
+            req.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            req.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
+            req.setValue("\(base)\(primaryPath)", forHTTPHeaderField: "Referer")
+            return req
+        }), detailHttp.statusCode == 200 {
+            let detailItems = Self.parseExamJSON(detailData)
+            if !detailItems.isEmpty { return detailItems }
+        }
+
+        return []
     }
 
     // MARK: - Free Classrooms (天工大 URP 空闲教室)
@@ -924,9 +977,141 @@ final class URPClient {
         return out
     }
 
-    private static func parseExamHTML(_ html: String) -> [ExamItem] {
-        let rows = extractHTMLTableRows(html)
-        guard rows.count >= 2 else { return [] }
+    static func parseExamHTML(_ html: String) -> [ExamItem] {
+        let timelineItems = parseExamTimelineCards(html)
+        if !timelineItems.isEmpty {
+            return timelineItems
+        }
+        return parseExamTables(html)
+    }
+
+    /// Parses new-URP Bootstrap Ace `#timeline-1` / `.timeline-item` / `.widget-box` exam cards.
+    static func parseExamTimelineCards(_ html: String) -> [ExamItem] {
+        guard !html.isEmpty else { return [] }
+        // Remove student-ID watermark overlays so they don't pollute card text
+        var cleaned = html.replacingOccurrences(
+            of: #"(?is)<div[^>]*class=["'][^"']*\bwatermark-text\b[^"']*["'][^>]*>.*?</div>"#,
+            with: "",
+            options: .regularExpression
+        )
+        cleaned = cleaned.replacingOccurrences(
+            of: #"(?is)<div[^>]*class=["'][^"']*\bwatermark-container\b[^"']*["'][^>]*>.*?</div>\s*</div>"#,
+            with: "",
+            options: .regularExpression
+        )
+
+        let section: String
+        if let tl1 = firstMatch(in: cleaned, pattern: #"(?is)<div[^>]*id=["']timeline-1["'][^>]*>(.*?)(?=<div[^>]*id=["']timeline-2["']|$)"#) {
+            section = tl1
+        } else {
+            section = cleaned
+        }
+
+        let blocks: [String]
+        let timelineStarts = matchStarts(in: section, pattern: #"(?is)<div[^>]*class=["'][^"']*\btimeline-item\b[^"']*["']"#)
+        if !timelineStarts.isEmpty {
+            blocks = sliceBlocks(section, starts: timelineStarts)
+        } else {
+            let widgetStarts = matchStarts(in: section, pattern: #"(?is)<div[^>]*class=["'][^"']*\bwidget-box\b[^"']*["']"#)
+            blocks = sliceBlocks(section, starts: widgetStarts)
+        }
+        guard !blocks.isEmpty else { return [] }
+
+        let emptyValues = Set(["无", "暂无", "未知", "-", "--", "——"])
+        var out: [ExamItem] = []
+
+        for block in blocks {
+            var infoDate = ""
+            if let infoHTML = firstMatch(in: block, pattern: #"(?is)<div[^>]*class=["'][^"']*\btimeline-info\b[^"']*["'][^>]*>(.*?)</div>"#) {
+                if let ymd = firstGroups(in: infoHTML, pattern: #"(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)"#), ymd.count >= 4 {
+                    infoDate = "\(ymd[1])-\(ymd[2])-\(ymd[3])"
+                } else if let ymd = firstGroups(in: infoHTML, pattern: #"(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})"#), ymd.count >= 4 {
+                    infoDate = "\(ymd[1])-\(ymd[2])-\(ymd[3])"
+                }
+            }
+
+            guard let rawTitleHTML = firstMatch(
+                in: block,
+                pattern: #"(?is)<(?:h[1-6]|div|span)[^>]*class=["'][^"']*\bwidget-title\b[^"']*["'][^>]*>(.*?)</(?:h[1-6]|div|span)>"#
+            ) else { continue }
+            let rawTitle = stripHTML(rawTitleHTML)
+            guard !rawTitle.isEmpty else { continue }
+
+            let cleanedCourse = rawTitle.replacingOccurrences(
+                of: #"^[（(]\s*[A-Za-z0-9]+(?:\s*[-－]\s*[A-Za-z0-9]+)?\s*[）)]\s*"#,
+                with: "",
+                options: .regularExpression
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+            let course = cleanedCourse.isEmpty ? rawTitle : cleanedCourse
+
+            var bodyHTML = firstMatch(in: block, pattern: #"(?is)<div[^>]*class=["'][^"']*\bwidget-main\b[^"']*["'][^>]*>(.*)$"#) ?? block
+            if let hRange = bodyHTML.range(of: #"(?i)<h[1-6]\b"#, options: .regularExpression) {
+                bodyHTML = String(bodyHTML[..<hRange.lowerBound])
+            }
+
+            let lineBreakToken = "\u{001F}"
+            let normalizedBreaks = bodyHTML.replacingOccurrences(
+                of: #"(?i)</?br\s*/?>|</p>|</li>"#,
+                with: lineBreakToken,
+                options: .regularExpression
+            )
+            let rawLines = normalizedBreaks.components(separatedBy: lineBreakToken)
+
+            var examName = ""
+            var timeText = ""
+            var place = ""
+            var seat = ""
+            var teacher = ""
+
+            for rawLine in rawLines {
+                let line = stripHTML(rawLine)
+                guard !line.isEmpty else { continue }
+                guard let kv = firstGroups(in: line, pattern: #"^([^:：]{1,16})[:：]\s*(.*)$"#), kv.count >= 3 else { continue }
+                let key = kv[1].replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+                let val = kv[2].trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanVal = emptyValues.contains(val) ? "" : val
+
+                if key.contains("考试名称") || key.contains("考试批次") || key == "场次" || key == "批次" {
+                    if !cleanVal.isEmpty { examName = cleanVal }
+                } else if key.contains("考试时间") || key.contains("考试日期") || key == "时间" {
+                    if !cleanVal.isEmpty { timeText = cleanVal }
+                } else if key.contains("地点") || key.contains("考场") || key.contains("教室") {
+                    if !cleanVal.isEmpty { place = cleanVal }
+                } else if key.contains("座位") || key == "座号" {
+                    if !cleanVal.isEmpty { seat = cleanVal }
+                } else if key.contains("教师") || key.contains("监考") {
+                    if !cleanVal.isEmpty { teacher = cleanVal }
+                }
+            }
+
+            if !infoDate.isEmpty {
+                let hasFullDate = firstGroups(in: timeText, pattern: #"20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}"#) != nil
+                if timeText.isEmpty {
+                    timeText = infoDate
+                } else if !hasFullDate {
+                    timeText = "\(infoDate) \(timeText)"
+                }
+            }
+
+            if timeText.isEmpty && place.isEmpty && examName.isEmpty && seat.isEmpty {
+                continue
+            }
+
+            out.append(ExamItem(
+                course: course,
+                timeText: timeText,
+                place: place,
+                seat: seat,
+                name: examName,
+                teacher: teacher,
+                startAt: parseExamStartMs(timeText)
+            ))
+        }
+        return out
+    }
+
+    private static func parseExamTables(_ html: String) -> [ExamItem] {
+        let tables = extractHTMLTables(html)
         let aliases: [(String, [String])] = [
             ("course", ["课程名称", "考试科目", "课程", "科目"]),
             ("time", ["考试时间", "考试日期", "时间", "日期"]),
@@ -935,34 +1120,110 @@ final class URPClient {
             ("name", ["考试名称", "考试批次", "场次", "批次", "类型"]),
             ("teacher", ["任课教师", "教师", "监考"])
         ]
-        var headerIdx = -1
-        var colMap: [String: Int] = [:]
-        for (i, r) in rows.prefix(6).enumerated() {
-            var m: [String: Int] = [:]
-            for (c, cell) in r.enumerated() {
-                for (field, keys) in aliases where m[field] == nil {
-                    if keys.contains(where: { cell == $0 || cell.contains($0) }) {
-                        m[field] = c
+        let skipWords = Set(["暂无数据", "暂无", "无记录", "——", "--", "-"])
+        var best: [ExamItem] = []
+
+        for rows in tables {
+            guard rows.count >= 2 else { continue }
+            var headerIdx = -1
+            var colMap: [String: Int] = [:]
+            for (i, r) in rows.prefix(8).enumerated() {
+                var m: [String: Int] = [:]
+                for (c, cell) in r.enumerated() {
+                    for (field, keys) in aliases where m[field] == nil {
+                        if keys.contains(where: { cell == $0 || cell.contains($0) }) {
+                            m[field] = c
+                        }
                     }
                 }
+                if m["course"] != nil && (m["time"] != nil || m["place"] != nil) {
+                    headerIdx = i; colMap = m; break
+                }
             }
-            if m["course"] != nil && (m["time"] != nil || m["place"] != nil) {
-                headerIdx = i; colMap = m; break
+            guard headerIdx >= 0 else { continue }
+            var out: [ExamItem] = []
+            for r in rows.dropFirst(headerIdx + 1) {
+                let course = (colMap["course"].flatMap { $0 < r.count ? r[$0] : nil } ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if course.isEmpty || skipWords.contains(course) || course.allSatisfy(\.isNumber) { continue }
+                let timeText = colMap["time"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+                let place = colMap["place"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+                let seat = colMap["seat"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+                let name = colMap["name"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+                let teacher = colMap["teacher"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+                out.append(ExamItem(
+                    course: course,
+                    timeText: timeText,
+                    place: place,
+                    seat: seat,
+                    name: name,
+                    teacher: teacher,
+                    startAt: parseExamStartMs(timeText)
+                ))
             }
+            if out.count > best.count { best = out }
         }
-        guard headerIdx >= 0 else { return [] }
-        let skipWords = Set(["暂无数据", "暂无", "无记录", "——", "--", "-"])
+        return best
+    }
+
+    static func parseExamJSON(_ data: Data) -> [ExamItem] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        let rows: [[String: Any]]
+        if let arr = root as? [[String: Any]] {
+            rows = arr
+        } else if let dict = root as? [String: Any] {
+            var found: [[String: Any]] = []
+            for k in ["rows", "data", "list", "result", "items", "records"] {
+                if let arr = dict[k] as? [[String: Any]] {
+                    found = arr; break
+                }
+            }
+            rows = found
+        } else {
+            return []
+        }
+
         var out: [ExamItem] = []
-        for r in rows.dropFirst(headerIdx + 1) {
-            let course = (colMap["course"].flatMap { $0 < r.count ? r[$0] : nil } ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if course.isEmpty || skipWords.contains(course) || course.allSatisfy(\.isNumber) { continue }
-            let timeText = colMap["time"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
-            let place = colMap["place"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
-            let seat = colMap["seat"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
-            let name = colMap["name"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
-            let teacher = colMap["teacher"].flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+        for obj in rows {
+            if let title = str(obj["title"]) {
+                // FullCalendar format from /student/examinationManagement/examPlan/detail
+                let lines = title
+                    .replacingOccurrences(of: "<br>", with: "\n", options: .caseInsensitive)
+                    .replacingOccurrences(of: "</br>", with: "\n", options: .caseInsensitive)
+                    .components(separatedBy: .newlines)
+                    .map { stripHTML($0) }
+                    .filter { !$0.isEmpty }
+                guard let first = lines.first else { continue }
+                let course = first.replacingOccurrences(
+                    of: #"^[（(]\s*[A-Za-z0-9]+(?:\s*[-－]\s*[A-Za-z0-9]+)?\s*[）)]\s*"#,
+                    with: "",
+                    options: .regularExpression
+                ).trimmingCharacters(in: .whitespacesAndNewlines)
+                let startStr = str(obj["start"]) ?? ""
+                let detailTime = lines.count > 1 ? lines[1] : ""
+                let timeText = [startStr, detailTime].filter { !$0.isEmpty }.joined(separator: " ")
+                let place = lines.count > 2 ? lines.dropFirst(2).joined(separator: " ") : ""
+                if course.isEmpty || course.allSatisfy({ $0 == "?" }) { continue }
+                out.append(ExamItem(
+                    course: course,
+                    timeText: timeText,
+                    place: place,
+                    seat: str(obj["seatNumber"]) ?? str(obj["zwh"]) ?? "",
+                    name: str(obj["examName"]) ?? "",
+                    teacher: "",
+                    startAt: parseExamStartMs(timeText)
+                ))
+                continue
+            }
+
+            let rawCourse = str(obj["courseName"]) ?? str(obj["kcmc"]) ?? str(obj["coureName"]) ?? ""
+            guard !rawCourse.isEmpty else { continue }
+            let timeText = str(obj["examTime"]) ?? str(obj["kssj"]) ?? str(obj["time"]) ?? ""
+            let place = str(obj["examPlace"]) ?? str(obj["ksdd"]) ?? str(obj["classroomName"]) ?? str(obj["place"]) ?? ""
+            let seat = str(obj["seatNumber"]) ?? str(obj["zwh"]) ?? str(obj["seat"]) ?? ""
+            let name = str(obj["examName"]) ?? str(obj["ksmc"]) ?? ""
+            let teacher = str(obj["teacher"]) ?? str(obj["skjs"]) ?? ""
             out.append(ExamItem(
-                course: course,
+                course: rawCourse,
                 timeText: timeText,
                 place: place,
                 seat: seat,
@@ -974,17 +1235,58 @@ final class URPClient {
         return out
     }
 
-    private static func parseExamStartMs(_ text: String) -> Int64 {
+    static func parseExamStartMs(_ text: String) -> Int64 {
         let cal = Calendar(identifier: .gregorian)
-        if let m = firstGroups(in: text, pattern: #"(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s*(\d{1,2})?[:：]?(\d{2})?"#),
+        let tz = TimeZone(identifier: "Asia/Shanghai")
+        var year: Int?
+        var month: Int?
+        var day: Int?
+
+        if let m = firstGroups(in: text, pattern: #"(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?"#),
            m.count >= 4, let y = Int(m[1]), let mo = Int(m[2]), let d = Int(m[3]) {
-            let h = m.count > 4 ? (Int(m[4]) ?? 9) : 9
-            let mi = m.count > 5 ? (Int(m[5]) ?? 0) : 0
-            if let dt = cal.date(from: DateComponents(timeZone: TimeZone(identifier: "Asia/Shanghai"), year: y, month: mo, day: d, hour: h, minute: mi)) {
-                return Int64(dt.timeIntervalSince1970 * 1000)
-            }
+            year = y; month = mo; day = d
+        } else if let m = firstGroups(in: text, pattern: #"(?<!\d)(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)"#),
+                  m.count >= 4, let y = Int(m[1]), let mo = Int(m[2]), let d = Int(m[3]) {
+            year = y; month = mo; day = d
+        }
+
+        guard let y = year, let mo = month, let d = day else { return 0 }
+        var hour = 9
+        var minute = 0
+        if let tm = firstGroups(in: text, pattern: #"(?<!\d)(\d{1,2})[:：](\d{2})"#),
+           tm.count >= 3, let h = Int(tm[1]), let mi = Int(tm[2]), h <= 23, mi <= 59 {
+            hour = h; minute = mi
+        }
+        if let dt = cal.date(from: DateComponents(timeZone: tz, year: y, month: mo, day: d, hour: hour, minute: minute)) {
+            return Int64(dt.timeIntervalSince1970 * 1000)
         }
         return 0
+    }
+
+    private static func matchStarts(in text: String, pattern: String) -> [String.Index] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+            Range($0.range, in: text)?.lowerBound
+        }
+    }
+
+    private static func sliceBlocks(_ text: String, starts: [String.Index]) -> [String] {
+        guard !starts.isEmpty else { return [] }
+        var blocks: [String] = []
+        for i in 0..<starts.count {
+            let end = (i + 1 < starts.count) ? starts[i + 1] : text.endIndex
+            blocks.append(String(text[starts[i]..<end]))
+        }
+        return blocks
+    }
+
+    private static func extractHTMLTables(_ html: String) -> [[[String]]] {
+        let tableMatches = allGroup1Matches(in: html, pattern: #"(?is)<table[^>]*>(.*?)</table>"#)
+        if tableMatches.isEmpty {
+            let flat = extractHTMLTableRows(html)
+            return flat.isEmpty ? [] : [flat]
+        }
+        return tableMatches.map { extractHTMLTableRows($0) }.filter { !$0.isEmpty }
     }
 
     private static func extractHTMLTableRows(_ html: String) -> [[String]] {

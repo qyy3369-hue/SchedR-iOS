@@ -180,11 +180,11 @@ struct ExamsSubView: View {
                         .cdsCard(style: app.settings.styleMode)
                     }
 
-                    if exams.isEmpty && !app.refreshingExamReminders {
+                    if exams.isEmpty && !app.refreshingExamReminders && app.activeURPSync != .exams {
                         EmptyStateCard(
                             icon: "calendar.badge.clock",
                             title: "暂无考试安排",
-                            subtitle: "点「刷新」读取提醒事项的「考试」列表。"
+                            subtitle: "点「刷新」同步教务考试安排与提醒事项。"
                         )
                     }
                     ForEach(exams) { exam in
@@ -195,7 +195,18 @@ struct ExamsSubView: View {
             }
         }
         .task { await app.refreshExamReminders(interactive: false) }
-        .refreshable { await app.refreshExamReminders() }
+        .refreshable { await refreshAllExams() }
+    }
+
+    private var isRefreshingExams: Bool {
+        app.refreshingExamReminders || app.activeURPSync == .exams
+    }
+
+    private func refreshAllExams() async {
+        await app.refreshExamReminders()
+        if !app.settings.account.isEmpty {
+            await app.syncFromURP(.exams)
+        }
     }
 
     private func toolbar(count: Int) -> some View {
@@ -205,20 +216,24 @@ struct ExamsSubView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Button {
-                Task { await app.refreshExamReminders() }
+                Task { await refreshAllExams() }
             } label: {
-                Label(app.refreshingExamReminders ? "同步中" : "刷新", systemImage: "arrow.clockwise")
+                Label(isRefreshingExams ? "同步中" : "刷新", systemImage: "arrow.clockwise")
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.borderedProminent)
             .tint(CDSColors.brand)
-            .disabled(app.refreshingExamReminders)
+            .disabled(isRefreshingExams)
 
             Menu {
-                Button("刷新教务考试") {
+                Button("仅刷新教务考试") {
                     Task { await app.syncFromURP(.exams) }
                 }
                 .disabled(app.activeURPSync == .exams)
+                Button("仅刷新提醒事项") {
+                    Task { await app.refreshExamReminders() }
+                }
+                .disabled(app.refreshingExamReminders)
             } label: {
                 Image(systemName: "ellipsis.circle").font(.title3)
             }
