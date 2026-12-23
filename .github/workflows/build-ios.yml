@@ -267,7 +267,7 @@ jobs:
               "buildVersion": build_number,
               "date": now_iso,
               "localizedDescription": localized_desc,
-              "downloadURL": f"https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v{app_version}/SchedR-iOS.ipa",
+              "downloadURL": f"https://edgeone.gh-proxy.org/https://github.com/qyy3369-hue/SchedR-iOS/releases/download/v{app_version}/SchedR-iOS.ipa",
               "size": ipa_size,
               "minOSVersion": "16.0",
           }
